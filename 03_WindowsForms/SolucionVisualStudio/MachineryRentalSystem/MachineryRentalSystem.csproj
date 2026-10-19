@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup Condition="'$(OS)' == 'Windows_NT'">
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>MachineryRentalSystem</RootNamespace>
+    <AssemblyName>MachineryRentalSystem</AssemblyName>
+    <NoWarn>$(NoWarn);CS8618;CS8601;CS8602;CS8604;CS8622;CS8625;CA1416</NoWarn>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(OS)' != 'Windows_NT'">
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>MachineryRentalSystem</RootNamespace>
+    <AssemblyName>MachineryRentalSystem</AssemblyName>
+    <DefineConstants>$(DefineConstants);UNIX_BUILD_SHIM</DefineConstants>
+    <NoWarn>$(NoWarn);CS8618;CS8601;CS8602;CS8604;CS8622;CS8625;CS0067;CS8765;CS0114;CS0108;CA1416</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(OS)' == 'Windows_NT'">
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="5.2.2" />
+    <PackageReference Include="System.Configuration.ConfigurationManager" Version="9.0.0" />
+    <Compile Remove="Utils\Platform\UnixWinFormsSqlCompat.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="App.config">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
+</Project>
