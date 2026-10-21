@@ -129,7 +129,7 @@ GO
 CREATE TABLE dbo.DamageSeverityLevels (
     SeverityLevelId             INT IDENTITY(1,1)   NOT NULL,
     SeverityCode                VARCHAR(20)         NOT NULL,
-    SeverityName                NVARCHAR(60)        NOT NULL,
+    SeverityName                NVARCHAR(100)       NOT NULL,
     SurchargePercentage         DECIMAL(5,2)        NOT NULL,
     FixedPenaltyFee             DECIMAL(18,2)       NOT NULL,
     RequiresImmediateMaintenance BIT                NOT NULL,
