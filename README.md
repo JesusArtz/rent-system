@@ -163,8 +163,6 @@ La pantalla de inicio de sesión (`FrmLogin`) cuenta con 4 botones de acceso rá
 
 ## 6. EQUIPO DE DESARROLLO Y RESPONSABILIDADES ACADÉMICAS
 
-Proyecto desarrollado bajo la metodología de pair-programming con Agente de IA:
-
 - **Integrante 1 (DBA & Security Architect):**  
   Modelo relacional, 26 tablas, 48 FKs, ALTERs, vistas, seguridad RBAC.
 - **Integrante 2 (WinForms UX & BI Engineer):**  
