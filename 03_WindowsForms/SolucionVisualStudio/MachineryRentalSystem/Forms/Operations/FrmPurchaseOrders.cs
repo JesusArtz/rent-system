@@ -626,11 +626,11 @@ namespace MachineryRentalSystem.Forms.Operations
                     : isApproved ? "Lista para marcar como Recibida en almacén."
                     : "Orden en estado final (sólo consulta).";
 
-                _lblSelectedOrderContext.Text = $"Orden {folio} · Estado: {UITheme.TranslateStatus(status)} — {nextStep}";
-                _selectedOrderBanner.BackColor = isPending ? UITheme.WarningTint : (isApproved ? UITheme.PrimaryTint : UITheme.SubtleBg);
-                _lblSelectedOrderContext.ForeColor = isPending ? UITheme.Warning : (isApproved ? UITheme.Primary : UITheme.TextSecondary);
-                if (_selectedOrderBanner.Controls.Count > 1)
-                    _selectedOrderBanner.Controls[1].BackColor = isPending ? UITheme.WarningAccent : (isApproved ? UITheme.Primary : UITheme.BorderStrong);
+                UITheme.UpdateBanner(
+                    _selectedOrderBanner,
+                    _lblSelectedOrderContext,
+                    $"Orden {folio} · Estado: {UITheme.TranslateStatus(status)} — {nextStep}",
+                    isPending ? BannerKind.Warning : (isApproved ? BannerKind.Info : BannerKind.Neutral));
             }
             else
             {

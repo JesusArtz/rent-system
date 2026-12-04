@@ -271,11 +271,13 @@ namespace MachineryRentalSystem.Forms.Administration
 
         private static Panel BuildRoleSummaryCard(string roleTitle, string tag, Color accentColor, string bullets)
         {
+            _ = accentColor;
+
             var card = new Panel
             {
                 Dock = DockStyle.Fill,
-                BackColor = UITheme.SubtleBg,
-                Margin = new Padding(5, 2, 5, 2),
+                BackColor = Color.White,
+                Margin = new Padding(4, 2, 4, 2),
                 Padding = new Padding(1)
             };
             card.Paint += (_, e) =>
@@ -284,42 +286,53 @@ namespace MachineryRentalSystem.Forms.Administration
                 e.Graphics.DrawRectangle(pen, 0, 0, card.Width - 1, card.Height - 1);
             };
 
-            var topBar = new Panel { Dock = DockStyle.Top, Height = 4, BackColor = accentColor };
-            var content = new Panel { Dock = DockStyle.Fill, Padding = new Padding(12, 8, 10, 8) };
-
-            var lblTag = new Label
+            var headerStrip = new Panel
             {
-                Text = tag.ToUpperInvariant(),
                 Dock = DockStyle.Top,
-                Height = 16,
-                Font = new Font("Segoe UI", 7.5f, FontStyle.Bold),
-                ForeColor = accentColor
+                Height = 40,
+                BackColor = UITheme.SubtleBg,
+                Padding = new Padding(10, 5, 10, 4)
+            };
+            headerStrip.Paint += (_, e) =>
+            {
+                using var pen = new Pen(UITheme.BorderSubtle, 1f);
+                e.Graphics.DrawLine(pen, 0, headerStrip.Height - 1, headerStrip.Width, headerStrip.Height - 1);
             };
 
             var lblTitle = new Label
             {
                 Text = roleTitle,
                 Dock = DockStyle.Top,
-                Height = 24,
+                Height = 17,
                 Font = UITheme.FontCardTitle,
                 ForeColor = UITheme.TextPrimary
             };
+
+            var lblTag = new Label
+            {
+                Text = tag,
+                Dock = DockStyle.Top,
+                Height = 14,
+                Font = new Font("Segoe UI", 7.75f, FontStyle.Regular),
+                ForeColor = UITheme.TextSecondary
+            };
+
+            headerStrip.Controls.Add(lblTag);
+            headerStrip.Controls.Add(lblTitle);
+
+            var content = new Panel { Dock = DockStyle.Fill, Padding = new Padding(10, 6, 10, 6), BackColor = Color.White };
 
             var lblBody = new Label
             {
                 Text = bullets,
                 Dock = DockStyle.Fill,
                 Font = UITheme.FontSmall,
-                ForeColor = UITheme.TextSecondary,
-                Padding = new Padding(0, 6, 0, 0)
+                ForeColor = UITheme.TextSecondary
             };
 
             content.Controls.Add(lblBody);
-            content.Controls.Add(lblTitle);
-            content.Controls.Add(lblTag);
-
             card.Controls.Add(content);
-            card.Controls.Add(topBar);
+            card.Controls.Add(headerStrip);
             return card;
         }
 

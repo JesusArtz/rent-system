@@ -276,9 +276,9 @@ namespace MachineryRentalSystem.Forms.Operations
 
             var lblPrevTitle = new Label
             {
-                Text = "CÁLCULO EN VIVO DE RECARGOS Y GARANTÍA",
-                Font = UITheme.FontSectionHeader,
-                ForeColor = UITheme.Primary,
+                Text = "Cálculo en vivo de recargos y garantía",
+                Font = UITheme.FontLabel,
+                ForeColor = UITheme.TextPrimary,
                 Dock = DockStyle.Fill
             };
             tlpSurcharges.Controls.Add(lblPrevTitle, 0, 0);

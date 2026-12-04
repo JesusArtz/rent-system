@@ -10,14 +10,15 @@ using System.Windows.Forms;
 namespace MachineryRentalSystem.Utils.Helpers
 {
     /// <summary>
-    /// Estilizador visual moderno para DataGridView, formato semántico automático, botones y exportación universal a CSV.
+    /// Estilizador sobrio estilo tabla JavaFX / ERP de escritorio clásico para DataGridView,
+    /// con traducción semántica en español, formato numérico y exportación universal a CSV.
     /// </summary>
     public static class GridViewStyler
     {
         private static readonly CultureInfo EsMxCulture = new("es-MX");
 
-        // Constantes de color corporativo (compatibles con todo el proyecto y alineadas con UITheme)
-        public static readonly Color CorporateDarkNavy = UITheme.SidebarBg;
+        // Constantes de color corporativo (alineadas con UITheme gris ejecutivo)
+        public static readonly Color CorporateDarkNavy = UITheme.HeaderDarkBg;
         public static readonly Color CorporatePrimaryBlue = UITheme.Primary;
         public static readonly Color CorporateAccentAmber = UITheme.WarningAccent;
         public static readonly Color CorporateSuccessGreen = UITheme.Success;
@@ -33,10 +34,10 @@ namespace MachineryRentalSystem.Utils.Helpers
             UITheme.EnableDoubleBuffering(grid);
 
             grid.BackgroundColor = Color.White;
-            grid.BorderStyle = BorderStyle.None;
-            grid.CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal;
-            grid.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None;
-            grid.GridColor = UITheme.BorderSubtle;
+            grid.BorderStyle = BorderStyle.FixedSingle;
+            grid.CellBorderStyle = DataGridViewCellBorderStyle.Single;
+            grid.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.Single;
+            grid.GridColor = Color.FromArgb(216, 219, 224);
             grid.EnableHeadersVisualStyles = false;
             grid.RowHeadersVisible = false;
             grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
@@ -47,38 +48,38 @@ namespace MachineryRentalSystem.Utils.Helpers
             grid.AllowUserToResizeRows = false;
             grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
             grid.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing;
-            grid.ColumnHeadersHeight = 38;
+            grid.ColumnHeadersHeight = 31;
 
             grid.ColumnHeadersDefaultCellStyle = new DataGridViewCellStyle
             {
-                BackColor = Color.FromArgb(30, 41, 59), // Slate 800
-                ForeColor = Color.White,
-                SelectionBackColor = Color.FromArgb(30, 41, 59),
-                SelectionForeColor = Color.White,
-                Font = new Font("Segoe UI", 8.75f, FontStyle.Bold),
+                BackColor = Color.FromArgb(223, 226, 230), // Gris cabecera clásico JavaFX Modena
+                ForeColor = UITheme.TextPrimary,
+                SelectionBackColor = Color.FromArgb(223, 226, 230),
+                SelectionForeColor = UITheme.TextPrimary,
+                Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
                 Alignment = DataGridViewContentAlignment.MiddleLeft,
-                Padding = new Padding(8, 4, 8, 4)
+                Padding = new Padding(6, 3, 6, 3)
             };
 
             grid.DefaultCellStyle = new DataGridViewCellStyle
             {
                 BackColor = Color.White,
                 ForeColor = UITheme.TextPrimary,
-                SelectionBackColor = UITheme.PrimaryTint,
-                SelectionForeColor = UITheme.TextPrimary,
-                Font = new Font("Segoe UI", 9.25f, FontStyle.Regular),
-                Padding = new Padding(8, 4, 8, 4)
+                SelectionBackColor = Color.FromArgb(210, 222, 234),
+                SelectionForeColor = Color.FromArgb(18, 20, 24),
+                Font = new Font("Segoe UI", 8.75f, FontStyle.Regular),
+                Padding = new Padding(6, 2, 6, 2)
             };
 
             grid.AlternatingRowsDefaultCellStyle = new DataGridViewCellStyle
             {
-                BackColor = UITheme.SubtleBg,
+                BackColor = Color.FromArgb(245, 246, 248),
                 ForeColor = UITheme.TextPrimary,
-                SelectionBackColor = UITheme.PrimaryTint,
-                SelectionForeColor = UITheme.TextPrimary
+                SelectionBackColor = Color.FromArgb(210, 222, 234),
+                SelectionForeColor = Color.FromArgb(18, 20, 24)
             };
 
-            grid.RowTemplate.Height = 34;
+            grid.RowTemplate.Height = 27;
 
             if (StyledGrids.Add(grid))
             {
@@ -255,12 +256,12 @@ namespace MachineryRentalSystem.Utils.Helpers
 
         private static void ApplyRoleTint(DataGridViewCellStyle style, string raw)
         {
-            style.Font = new Font("Segoe UI", 8.75f, FontStyle.Bold);
+            style.Font = new Font("Segoe UI", 8.5f, FontStyle.Bold);
             switch (raw.Trim())
             {
                 case "Role_Admin":
-                    style.BackColor = Color.FromArgb(224, 231, 255);
-                    style.ForeColor = Color.FromArgb(55, 48, 163);
+                    style.BackColor = Color.FromArgb(224, 227, 232);
+                    style.ForeColor = UITheme.TextPrimary;
                     break;
                 case "Role_Supervisor":
                     style.BackColor = UITheme.PrimaryTint;
@@ -317,9 +318,10 @@ namespace MachineryRentalSystem.Utils.Helpers
             }
         }
 
-        public static Button CreateActionButton(string text, Color backColor, int width = 145, int height = 34)
+        public static Button CreateActionButton(string text, Color backColor, int width = 145, int height = 32)
         {
             Color hoverColor = ControlPaintDarken(backColor, 0.86f);
+            Color borderColor = ControlPaintDarken(backColor, 0.72f);
             var btn = new Button
             {
                 Text = text,
@@ -328,14 +330,15 @@ namespace MachineryRentalSystem.Utils.Helpers
                 BackColor = backColor,
                 ForeColor = Color.White,
                 FlatStyle = FlatStyle.Flat,
-                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
+                Font = new Font("Segoe UI", 8.75f, FontStyle.Bold),
                 Cursor = Cursors.Hand,
-                Margin = new Padding(4),
+                Margin = new Padding(3),
                 AutoEllipsis = true
             };
-            btn.FlatAppearance.BorderSize = 0;
+            btn.FlatAppearance.BorderSize = 1;
+            btn.FlatAppearance.BorderColor = borderColor;
             btn.FlatAppearance.MouseOverBackColor = hoverColor;
-            btn.FlatAppearance.MouseDownBackColor = ControlPaintDarken(backColor, 0.76f);
+            btn.FlatAppearance.MouseDownBackColor = borderColor;
             return btn;
         }
 

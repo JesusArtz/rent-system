@@ -16,8 +16,8 @@ using MachineryRentalSystem.Utils.Helpers;
 namespace MachineryRentalSystem.Forms.Auth
 {
     /// <summary>
-    /// Panel de Control Principal con navegación lateral fija (estilo ERP moderno de ventana única),
-    /// tarjetas KPI interactivas, semáforo de mantenimiento preventivo en vivo y control RBAC adaptativo.
+    /// Panel de Control Principal de ventana única en estilo escritorio corporativo clásico gris (JavaFX Modena),
+    /// con navegación lateral clara, indicadores operativos clickeables, alertas de mantenimiento y control RBAC.
     /// </summary>
     public sealed class FrmMainDashboard : Form
     {
@@ -30,8 +30,6 @@ namespace MachineryRentalSystem.Forms.Auth
             public string Key { get; init; } = string.Empty;
             public string Section { get; init; } = string.Empty;
             public string Title { get; init; } = string.Empty;
-            public Panel RowPanel { get; init; } = null!;
-            public Panel Indicator { get; init; } = null!;
             public Button Button { get; init; } = null!;
             public Func<Form>? FormFactory { get; init; }
             public Func<bool> IsAllowed { get; init; } = () => true;
@@ -55,7 +53,6 @@ namespace MachineryRentalSystem.Forms.Auth
         private Label _lblTopBranch = null!;
 
         // Sidebar User Profile
-        private Label _lblSidebarUserInitials = null!;
         private Label _lblSidebarUserName = null!;
         private Label _lblSidebarUserRole = null!;
         private Label _lblSidebarUserBranch = null!;
@@ -148,53 +145,37 @@ namespace MachineryRentalSystem.Forms.Auth
             var sidebar = new Panel
             {
                 Dock = DockStyle.Left,
-                Width = 262,
-                BackColor = UITheme.SidebarBg
+                Width = 248,
+                BackColor = UITheme.SidebarBg,
+                Padding = new Padding(0, 0, 1, 0)
+            };
+            sidebar.Paint += (_, e) =>
+            {
+                using var pen = new Pen(UITheme.BorderStrong, 1f);
+                e.Graphics.DrawLine(pen, sidebar.Width - 1, 0, sidebar.Width - 1, sidebar.Height);
             };
 
-            // 1. Marca superior
+            // 1. Encabezado sobrio del panel izquierdo
             var brandPanel = new Panel
             {
                 Dock = DockStyle.Top,
-                Height = 66,
-                BackColor = UITheme.SidebarBg,
-                Padding = new Padding(16, 12, 16, 10)
+                Height = 52,
+                BackColor = UITheme.SidebarSurface,
+                Padding = new Padding(12, 8, 12, 6)
             };
             brandPanel.Paint += (_, e) =>
             {
-                using var pen = new Pen(UITheme.SidebarHover, 1f);
+                using var pen = new Pen(UITheme.BorderStrong, 1f);
                 e.Graphics.DrawLine(pen, 0, brandPanel.Height - 1, brandPanel.Width, brandPanel.Height - 1);
             };
 
-            var brandMark = new Panel
-            {
-                Dock = DockStyle.Left,
-                Width = 36,
-                BackColor = UITheme.AccentAmber,
-                Margin = new Padding(0, 4, 10, 4)
-            };
-            var lblMark = new Label
-            {
-                Text = "MR",
-                ForeColor = UITheme.SidebarBg,
-                Font = new Font("Segoe UI", 11f, FontStyle.Bold),
-                Dock = DockStyle.Fill,
-                TextAlign = ContentAlignment.MiddleCenter
-            };
-            brandMark.Controls.Add(lblMark);
-
-            var brandTextWrap = new Panel
-            {
-                Dock = DockStyle.Fill,
-                Padding = new Padding(10, 0, 0, 0)
-            };
             var lblBrandName = new Label
             {
                 Text = "Machinery Rental",
-                ForeColor = Color.White,
-                Font = new Font("Segoe UI", 11f, FontStyle.Bold),
+                ForeColor = UITheme.TextPrimary,
+                Font = new Font("Segoe UI", 10.25f, FontStyle.Bold),
                 Dock = DockStyle.Top,
-                Height = 22
+                Height = 20
             };
             var lblBrandSub = new Label
             {
@@ -204,60 +185,38 @@ namespace MachineryRentalSystem.Forms.Auth
                 Dock = DockStyle.Top,
                 Height = 16
             };
-            brandTextWrap.Controls.Add(lblBrandSub);
-            brandTextWrap.Controls.Add(lblBrandName);
+            brandPanel.Controls.Add(lblBrandSub);
+            brandPanel.Controls.Add(lblBrandName);
 
-            brandPanel.Controls.Add(brandTextWrap);
-            brandPanel.Controls.Add(brandMark);
-
-            // 2. Tarjeta de perfil de usuario al pie del sidebar
+            // 2. Bloque de sesión de usuario al pie del panel izquierdo
             var profilePanel = new Panel
             {
                 Dock = DockStyle.Bottom,
-                Height = 122,
+                Height = 104,
                 BackColor = UITheme.SidebarSurface,
-                Padding = new Padding(14, 10, 14, 10)
+                Padding = new Padding(10, 8, 10, 8)
             };
             profilePanel.Paint += (_, e) =>
             {
-                using var pen = new Pen(UITheme.SidebarHover, 1f);
+                using var pen = new Pen(UITheme.BorderStrong, 1f);
                 e.Graphics.DrawLine(pen, 0, 0, profilePanel.Width, 0);
             };
 
-            var profileTop = new Panel { Dock = DockStyle.Top, Height = 56 };
-
-            var avatarBox = new Panel
-            {
-                Dock = DockStyle.Left,
-                Width = 38,
-                BackColor = UITheme.Primary,
-                Margin = new Padding(0, 6, 8, 6)
-            };
-            _lblSidebarUserInitials = new Label
-            {
-                Text = "AD",
-                ForeColor = Color.White,
-                Font = new Font("Segoe UI", 10f, FontStyle.Bold),
-                Dock = DockStyle.Fill,
-                TextAlign = ContentAlignment.MiddleCenter
-            };
-            avatarBox.Controls.Add(_lblSidebarUserInitials);
-
-            var userMeta = new Panel { Dock = DockStyle.Fill, Padding = new Padding(10, 0, 0, 0) };
+            var userMeta = new Panel { Dock = DockStyle.Top, Height = 52 };
             _lblSidebarUserName = new Label
             {
                 Text = "Usuario",
-                ForeColor = Color.White,
-                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
+                ForeColor = UITheme.TextPrimary,
+                Font = new Font("Segoe UI", 8.75f, FontStyle.Bold),
                 Dock = DockStyle.Top,
-                Height = 19,
+                Height = 18,
                 AutoEllipsis = true
             };
             _lblSidebarUserRole = new Label
             {
                 Text = "Rol",
-                ForeColor = UITheme.AccentAmber,
-                Font = new Font("Segoe UI", 7.75f, FontStyle.Bold),
+                ForeColor = UITheme.Primary,
+                Font = new Font("Segoe UI", 8f, FontStyle.Bold),
                 Dock = DockStyle.Top,
                 Height = 16,
                 AutoEllipsis = true
@@ -275,55 +234,35 @@ namespace MachineryRentalSystem.Forms.Auth
             userMeta.Controls.Add(_lblSidebarUserRole);
             userMeta.Controls.Add(_lblSidebarUserName);
 
-            profileTop.Controls.Add(userMeta);
-            profileTop.Controls.Add(avatarBox);
-
             var profileActions = new TableLayoutPanel
             {
                 Dock = DockStyle.Bottom,
-                Height = 34,
+                Height = 30,
                 ColumnCount = 2,
                 RowCount = 1,
                 BackColor = Color.Transparent
             };
-            profileActions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 62f));
-            profileActions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 38f));
+            profileActions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 64f));
+            profileActions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 36f));
 
-            var btnSwitchUser = new Button
-            {
-                Text = "Cambiar usuario",
-                Dock = DockStyle.Fill,
-                FlatStyle = FlatStyle.Flat,
-                BackColor = UITheme.SidebarHover,
-                ForeColor = UITheme.SidebarText,
-                Font = new Font("Segoe UI", 8.25f, FontStyle.Bold),
-                Cursor = Cursors.Hand,
-                Margin = new Padding(0, 2, 4, 2)
-            };
-            btnSwitchUser.FlatAppearance.BorderSize = 0;
-            btnSwitchUser.FlatAppearance.MouseOverBackColor = UITheme.Primary;
+            var btnSwitchUser = UITheme.CreateSecondaryButton("Cambiar usuario", 130, 26);
+            btnSwitchUser.Dock = DockStyle.Fill;
+            btnSwitchUser.Font = new Font("Segoe UI", 8f, FontStyle.Regular);
+            btnSwitchUser.Margin = new Padding(0, 1, 4, 1);
             btnSwitchUser.Click += (_, _) => SwitchUserSession();
 
-            var btnExit = new Button
-            {
-                Text = "Salir",
-                Dock = DockStyle.Fill,
-                FlatStyle = FlatStyle.Flat,
-                BackColor = UITheme.SidebarHover,
-                ForeColor = Color.FromArgb(252, 165, 165),
-                Font = new Font("Segoe UI", 8.25f, FontStyle.Bold),
-                Cursor = Cursors.Hand,
-                Margin = new Padding(4, 2, 0, 2)
-            };
-            btnExit.FlatAppearance.BorderSize = 0;
-            btnExit.FlatAppearance.MouseOverBackColor = UITheme.Danger;
+            var btnExit = UITheme.CreateSecondaryButton("Salir", 70, 26);
+            btnExit.Dock = DockStyle.Fill;
+            btnExit.Font = new Font("Segoe UI", 8f, FontStyle.Regular);
+            btnExit.ForeColor = UITheme.Danger;
+            btnExit.Margin = new Padding(2, 1, 0, 1);
             btnExit.Click += (_, _) => Close();
 
             profileActions.Controls.Add(btnSwitchUser, 0, 0);
             profileActions.Controls.Add(btnExit, 1, 0);
 
             profilePanel.Controls.Add(profileActions);
-            profilePanel.Controls.Add(profileTop);
+            profilePanel.Controls.Add(userMeta);
 
             // 3. Lista de navegación con scroll
             var navScroll = new Panel
@@ -331,7 +270,7 @@ namespace MachineryRentalSystem.Forms.Auth
                 Dock = DockStyle.Fill,
                 AutoScroll = true,
                 BackColor = UITheme.SidebarBg,
-                Padding = new Padding(0, 8, 0, 12)
+                Padding = new Padding(0, 4, 0, 8)
             };
 
             var navItemsHost = new Panel
@@ -342,7 +281,6 @@ namespace MachineryRentalSystem.Forms.Auth
                 BackColor = UITheme.SidebarBg
             };
 
-            // Construir grupos en orden lógico (se agregan en reverso por DockStyle.Top o con FlowLayoutPanel TopDown)
             var navFlow = new FlowLayoutPanel
             {
                 Dock = DockStyle.Top,
@@ -351,7 +289,7 @@ namespace MachineryRentalSystem.Forms.Auth
                 FlowDirection = FlowDirection.TopDown,
                 WrapContents = false,
                 BackColor = UITheme.SidebarBg,
-                Padding = new Padding(0),
+                Padding = new Padding(6, 0, 6, 0),
                 Margin = new Padding(0)
             };
 
@@ -418,12 +356,12 @@ namespace MachineryRentalSystem.Forms.Auth
             var lbl = new Label
             {
                 Text = title,
-                Width = 236,
-                Height = 26,
-                ForeColor = UITheme.SidebarDisabled,
+                Width = 220,
+                Height = 24,
+                ForeColor = UITheme.SidebarMuted,
                 Font = new Font("Segoe UI", 7.5f, FontStyle.Bold),
-                Padding = new Padding(18, 10, 8, 2),
-                Margin = new Padding(0, 4, 0, 0)
+                Padding = new Padding(6, 8, 4, 2),
+                Margin = new Padding(0, 4, 0, 1)
             };
             container.Controls.Add(lbl);
         }
@@ -437,51 +375,35 @@ namespace MachineryRentalSystem.Forms.Auth
             Func<bool>? isAllowed = null,
             string deniedHint = "")
         {
-            var row = new Panel
-            {
-                Width = 238,
-                Height = 36,
-                BackColor = UITheme.SidebarBg,
-                Margin = new Padding(0, 1, 0, 1)
-            };
-
-            var indicator = new Panel
-            {
-                Dock = DockStyle.Left,
-                Width = 4,
-                BackColor = Color.Transparent
-            };
-
             var btn = new Button
             {
                 Text = $"  {title}",
-                Dock = DockStyle.Fill,
+                Width = 220,
+                Height = 30,
                 FlatStyle = FlatStyle.Flat,
                 BackColor = UITheme.SidebarBg,
                 ForeColor = UITheme.SidebarText,
-                Font = new Font("Segoe UI", 9.25f, FontStyle.Regular),
+                Font = new Font("Segoe UI", 8.75f, FontStyle.Regular),
                 TextAlign = ContentAlignment.MiddleLeft,
-                Padding = new Padding(10, 0, 8, 0),
+                Padding = new Padding(6, 0, 6, 0),
+                Margin = new Padding(0, 1, 0, 1),
                 Cursor = Cursors.Hand,
                 AutoEllipsis = true
             };
             btn.FlatAppearance.BorderSize = 0;
+            btn.FlatAppearance.BorderColor = UITheme.BorderStrong;
             btn.FlatAppearance.MouseOverBackColor = UITheme.SidebarHover;
             btn.FlatAppearance.MouseDownBackColor = UITheme.SidebarActive;
 
             btn.Click += (_, _) => NavigateTo(key);
 
-            row.Controls.Add(btn);
-            row.Controls.Add(indicator);
-            container.Controls.Add(row);
+            container.Controls.Add(btn);
 
             _navEntries[key] = new NavEntry
             {
                 Key = key,
                 Section = section,
                 Title = title,
-                RowPanel = row,
-                Indicator = indicator,
                 Button = btn,
                 FormFactory = formFactory,
                 IsAllowed = isAllowed ?? (() => true),
@@ -494,13 +416,13 @@ namespace MachineryRentalSystem.Forms.Auth
             var topBar = new Panel
             {
                 Dock = DockStyle.Top,
-                Height = 54,
-                BackColor = UITheme.CardBg,
-                Padding = new Padding(18, 8, 18, 8)
+                Height = 46,
+                BackColor = UITheme.SubtleBg,
+                Padding = new Padding(14, 6, 14, 6)
             };
             topBar.Paint += (_, e) =>
             {
-                using var pen = new Pen(UITheme.BorderSubtle, 1f);
+                using var pen = new Pen(UITheme.BorderStrong, 1f);
                 e.Graphics.DrawLine(pen, 0, topBar.Height - 1, topBar.Width, topBar.Height - 1);
             };
 
@@ -520,19 +442,19 @@ namespace MachineryRentalSystem.Forms.Auth
                 Dock = DockStyle.Fill,
                 FlowDirection = FlowDirection.LeftToRight,
                 WrapContents = false,
-                Padding = new Padding(0, 2, 0, 0)
+                Padding = new Padding(0, 1, 0, 0)
             };
 
-            _btnBackHome = UITheme.CreateSecondaryButton("← Resumen", 104, 30, _toolTip, "Volver al Resumen Operativo");
-            _btnBackHome.Margin = new Padding(0, 1, 12, 0);
+            _btnBackHome = UITheme.CreateSecondaryButton("← Resumen", 98, 28, _toolTip, "Volver al Resumen Operativo");
+            _btnBackHome.Margin = new Padding(0, 1, 10, 0);
             _btnBackHome.Visible = false;
             _btnBackHome.Click += (_, _) => NavigateTo("HOME");
 
             _lblBreadcrumb = new Label
             {
-                Text = "Inicio  ›  Resumen Operativo",
+                Text = "Inicio  >  Resumen Operativo",
                 ForeColor = UITheme.TextPrimary,
-                Font = new Font("Segoe UI", 10.5f, FontStyle.Bold),
+                Font = new Font("Segoe UI", 9.75f, FontStyle.Bold),
                 AutoSize = true,
                 Margin = new Padding(0, 6, 0, 0)
             };
@@ -540,37 +462,38 @@ namespace MachineryRentalSystem.Forms.Auth
             leftFlow.Controls.Add(_btnBackHome);
             leftFlow.Controls.Add(_lblBreadcrumb);
 
-            // Derecha: Sucursal + Insignia de Rol + Actualizar
+            // Derecha: Sucursal + Rol + Actualizar
             var rightFlow = new FlowLayoutPanel
             {
                 Dock = DockStyle.Fill,
                 FlowDirection = FlowDirection.LeftToRight,
                 WrapContents = false,
                 AutoSize = true,
-                Padding = new Padding(0, 2, 0, 0)
+                Padding = new Padding(0, 1, 0, 0)
             };
 
             _lblTopBranch = new Label
             {
                 Text = "Sucursal",
                 ForeColor = UITheme.TextSecondary,
-                Font = new Font("Segoe UI", 8.75f, FontStyle.Regular),
+                Font = new Font("Segoe UI", 8.5f, FontStyle.Regular),
                 AutoSize = true,
-                Margin = new Padding(0, 7, 10, 0)
+                Margin = new Padding(0, 6, 10, 0)
             };
 
             _lblTopRoleBadge = new Label
             {
-                Text = "  Administrador  ",
-                BackColor = UITheme.PrimaryTint,
-                ForeColor = UITheme.Primary,
+                Text = " Administrador ",
+                BackColor = UITheme.CardBg,
+                ForeColor = UITheme.TextPrimary,
                 Font = UITheme.FontBadge,
+                BorderStyle = BorderStyle.FixedSingle,
                 AutoSize = true,
-                Padding = new Padding(6, 4, 6, 4),
+                Padding = new Padding(5, 3, 5, 3),
                 Margin = new Padding(0, 3, 10, 0)
             };
 
-            _btnTopRefresh = UITheme.CreateSecondaryButton("Actualizar", 96, 30, _toolTip, "Recargar indicadores y alertas (F5)");
+            _btnTopRefresh = UITheme.CreateSecondaryButton("Actualizar", 88, 28, _toolTip, "Recargar indicadores y alertas (F5)");
             _btnTopRefresh.Margin = new Padding(0, 1, 0, 0);
             _btnTopRefresh.Click += (_, _) =>
             {
@@ -597,7 +520,7 @@ namespace MachineryRentalSystem.Forms.Auth
             {
                 Dock = DockStyle.Fill,
                 BackColor = UITheme.CanvasBg,
-                Padding = new Padding(18, 14, 18, 14)
+                Padding = new Padding(12, 10, 12, 10)
             };
 
             var mainLayout = new TableLayoutPanel
@@ -609,15 +532,15 @@ namespace MachineryRentalSystem.Forms.Auth
             };
             mainLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
             mainLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));       // Optional ReadOnly banner
-            mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 84f));  // Welcome & primary actions
-            mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 118f)); // 4 clickable KPI cards
+            mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 74f));  // Welcome & primary actions
+            mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 100f)); // 4 clickable KPI cards
             mainLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));  // Preventive Maintenance Monitor
 
             _readOnlyBanner = UITheme.CreateBanner(
-                "Modo Consulta (Sólo Lectura): puedes revisar indicadores, reportes y bitácoras, y exportar a CSV. Las operaciones de escritura están deshabilitadas.",
+                "[Sólo Lectura] Puedes revisar indicadores, reportes y bitácoras, y exportar a CSV. Las operaciones de escritura están deshabilitadas.",
                 BannerKind.Warning,
                 out _,
-                height: 36);
+                height: 32);
             _readOnlyBanner.Dock = DockStyle.Fill;
             _readOnlyBanner.Visible = false;
 
@@ -632,8 +555,8 @@ namespace MachineryRentalSystem.Forms.Auth
 
         private Panel BuildWelcomeStrip()
         {
-            var card = UITheme.CreateCard(null, out var body, bodyPadding: new Padding(16, 12, 16, 12));
-            card.Margin = new Padding(0, 0, 0, 10);
+            var card = UITheme.CreateCard(null, out var body, bodyPadding: new Padding(12, 10, 12, 10));
+            card.Margin = new Padding(0, 0, 0, 8);
 
             var layout = new TableLayoutPanel
             {
@@ -650,9 +573,9 @@ namespace MachineryRentalSystem.Forms.Auth
             {
                 Text = "Resumen Operativo",
                 ForeColor = UITheme.TextPrimary,
-                Font = new Font("Segoe UI", 13.5f, FontStyle.Bold),
+                Font = UITheme.FontPageTitle,
                 Dock = DockStyle.Top,
-                Height = 26,
+                Height = 22,
                 AutoEllipsis = true
             };
             _lblWelcomeMeta = new Label
@@ -661,7 +584,7 @@ namespace MachineryRentalSystem.Forms.Auth
                 ForeColor = UITheme.TextSecondary,
                 Font = UITheme.FontPageSubtitle,
                 Dock = DockStyle.Top,
-                Height = 20,
+                Height = 18,
                 AutoEllipsis = true
             };
             textWrap.Controls.Add(_lblWelcomeMeta);
@@ -676,16 +599,16 @@ namespace MachineryRentalSystem.Forms.Auth
                 Padding = new Padding(0, 6, 0, 0)
             };
 
-            _btnQuickNewContract = UITheme.CreatePrimaryButton("+ Nuevo Contrato", 148, 36, _toolTip, "Abrir proceso de renta de maquinaria");
+            _btnQuickNewContract = UITheme.CreatePrimaryButton("+ Nuevo Contrato", 140, 32, _toolTip, "Abrir proceso de renta de maquinaria");
             _btnQuickNewContract.Click += (_, _) => NavigateTo("CONTRACTS");
 
-            _btnQuickReturn = UITheme.CreateSuccessButton("Registrar Retorno", 148, 36, _toolTip, "Inspeccionar devolución de equipo y calcular recargos");
+            _btnQuickReturn = UITheme.CreateSecondaryButton("Registrar Retorno", 136, 32, _toolTip, "Inspeccionar devolución de equipo y calcular recargos");
             _btnQuickReturn.Click += (_, _) => NavigateTo("RETURNS");
 
-            _btnQuickWorkshop = UITheme.CreateWarningButton("Orden de Taller", 138, 36, _toolTip, "Gestionar mantenimientos preventivos y correctivos");
+            _btnQuickWorkshop = UITheme.CreateSecondaryButton("Orden de Taller", 124, 32, _toolTip, "Gestionar mantenimientos preventivos y correctivos");
             _btnQuickWorkshop.Click += (_, _) => NavigateTo("MAINTENANCE");
 
-            _btnQuickReports = UITheme.CreateSecondaryButton("Ver Reportes", 118, 36, _toolTip, "Abrir centro de 5 reportes ejecutivos");
+            _btnQuickReports = UITheme.CreateSecondaryButton("Ver Reportes", 112, 32, _toolTip, "Abrir centro de 5 reportes ejecutivos");
             _btnQuickReports.Click += (_, _) => NavigateTo("REPORTS");
 
             quickFlow.Controls.AddRange(new Control[]
@@ -795,12 +718,13 @@ namespace MachineryRentalSystem.Forms.Auth
 
             _lblAlertSummaryPill = new Label
             {
-                Text = "  Sin alertas pendientes  ",
+                Text = " Sin alertas pendientes ",
                 BackColor = UITheme.SuccessTint,
                 ForeColor = UITheme.Success,
                 Font = UITheme.FontBadge,
+                BorderStyle = BorderStyle.FixedSingle,
                 AutoSize = true,
-                Padding = new Padding(6, 5, 6, 5),
+                Padding = new Padding(5, 4, 5, 4),
                 Margin = new Padding(6, 4, 0, 0)
             };
 
@@ -815,11 +739,11 @@ namespace MachineryRentalSystem.Forms.Auth
                 AutoSize = true
             };
 
-            var btnOpenMaint = UITheme.CreateWarningButton("Atender en Taller", 142, 30, _toolTip, "Abrir Órdenes de Mantenimiento");
+            var btnOpenMaint = UITheme.CreatePrimaryButton("Atender en Taller", 136, 28, _toolTip, "Abrir Órdenes de Mantenimiento");
             btnOpenMaint.Margin = new Padding(4, 2, 4, 0);
             btnOpenMaint.Click += (_, _) => NavigateTo("MAINTENANCE");
 
-            var btnExportCsv = UITheme.CreateSecondaryButton("Exportar CSV", 112, 30, _toolTip, "Descargar tabla de alertas en CSV");
+            var btnExportCsv = UITheme.CreateSecondaryButton("Exportar CSV", 108, 28, _toolTip, "Descargar tabla de alertas en CSV");
             btnExportCsv.Margin = new Padding(4, 2, 0, 0);
             btnExportCsv.Click += (_, _) => GridViewStyler.ExportDataGridViewToCsv(_dgvPreventiveAlerts, "Alertas_Preventivas_Horometro.csv");
 
@@ -851,7 +775,7 @@ namespace MachineryRentalSystem.Forms.Auth
             _statusStrip = new StatusStrip
             {
                 Dock = DockStyle.Bottom,
-                BackColor = UITheme.CardBg
+                BackColor = UITheme.SidebarBg
             };
 
             _lblStatusUser = new ToolStripStatusLabel("Usuario: —")
@@ -927,7 +851,7 @@ namespace MachineryRentalSystem.Forms.Auth
                 _contentHost.Controls.Add(_homeView);
                 _homeView.Visible = true;
                 _btnBackHome.Visible = false;
-                _lblBreadcrumb.Text = "Inicio  ›  Resumen Operativo";
+                _lblBreadcrumb.Text = "Inicio  >  Resumen Operativo";
                 RefreshDashboardData();
                 return;
             }
@@ -948,7 +872,7 @@ namespace MachineryRentalSystem.Forms.Auth
 
                 _activeChildForm = child;
                 _btnBackHome.Visible = true;
-                _lblBreadcrumb.Text = $"{entry.Section}  ›  {entry.Title}";
+                _lblBreadcrumb.Text = $"{entry.Section}  >  {entry.Title}";
             }
             catch (Exception ex)
             {
@@ -986,29 +910,31 @@ namespace MachineryRentalSystem.Forms.Auth
                 bool isActive = string.Equals(kv.Key, activeKey, StringComparison.OrdinalIgnoreCase);
                 bool allowed = item.IsAllowed();
 
-                item.Indicator.BackColor = isActive ? UITheme.AccentAmber : Color.Transparent;
-
                 if (!allowed)
                 {
                     item.Button.BackColor = UITheme.SidebarBg;
                     item.Button.ForeColor = UITheme.SidebarDisabled;
-                    item.Button.Font = new Font("Segoe UI", 9f, FontStyle.Regular);
-                    item.Button.Text = $"  {item.Title}  (Restringido)";
+                    item.Button.FlatAppearance.BorderSize = 0;
+                    item.Button.Font = new Font("Segoe UI", 8.5f, FontStyle.Regular);
+                    item.Button.Text = $"  {item.Title} (Restringido)";
                     _toolTip.SetToolTip(item.Button, item.DeniedHint);
                 }
                 else if (isActive)
                 {
                     item.Button.BackColor = UITheme.SidebarActive;
-                    item.Button.ForeColor = Color.White;
-                    item.Button.Font = new Font("Segoe UI", 9.25f, FontStyle.Bold);
-                    item.Button.Text = $"  {item.Title}";
+                    item.Button.ForeColor = UITheme.TextPrimary;
+                    item.Button.FlatAppearance.BorderSize = 1;
+                    item.Button.FlatAppearance.BorderColor = UITheme.BorderStrong;
+                    item.Button.Font = new Font("Segoe UI", 8.75f, FontStyle.Bold);
+                    item.Button.Text = $"▸ {item.Title}";
                     _toolTip.SetToolTip(item.Button, $"Módulo activo: {item.Title}");
                 }
                 else
                 {
                     item.Button.BackColor = UITheme.SidebarBg;
                     item.Button.ForeColor = UITheme.SidebarText;
-                    item.Button.Font = new Font("Segoe UI", 9.25f, FontStyle.Regular);
+                    item.Button.FlatAppearance.BorderSize = 0;
+                    item.Button.Font = new Font("Segoe UI", 8.75f, FontStyle.Regular);
                     item.Button.Text = $"  {item.Title}";
                     _toolTip.SetToolTip(item.Button, $"Ir a {item.Title}");
                 }
@@ -1024,36 +950,16 @@ namespace MachineryRentalSystem.Forms.Auth
             _lblStatusRole.Text = $"  |  Perfil: {roleDisplay}";
             _lblStatusBranch.Text = $"  |  Sucursal: {SessionContext.CurrentBranchName}";
 
-            _lblSidebarUserInitials.Text = BuildInitials(SessionContext.CurrentFullName);
             _lblSidebarUserName.Text = SessionContext.CurrentFullName;
             _lblSidebarUserRole.Text = roleShort;
             _lblSidebarUserBranch.Text = SessionContext.CurrentBranchName;
 
             _lblTopBranch.Text = SessionContext.CurrentBranchName;
-            _lblTopRoleBadge.Text = $"  {roleShort}  ";
+            _lblTopRoleBadge.Text = $" Perfil: {roleShort} ";
+            _lblTopRoleBadge.BackColor = UITheme.CardBg;
+            _lblTopRoleBadge.ForeColor = UITheme.TextPrimary;
 
-            if (PermissionGuardService.IsAdmin())
-            {
-                _lblTopRoleBadge.BackColor = Color.FromArgb(224, 231, 255);
-                _lblTopRoleBadge.ForeColor = UITheme.AccentIndigo;
-            }
-            else if (PermissionGuardService.IsSupervisor())
-            {
-                _lblTopRoleBadge.BackColor = UITheme.PrimaryTint;
-                _lblTopRoleBadge.ForeColor = UITheme.Primary;
-            }
-            else if (PermissionGuardService.IsOperator())
-            {
-                _lblTopRoleBadge.BackColor = UITheme.SuccessTint;
-                _lblTopRoleBadge.ForeColor = UITheme.Success;
-            }
-            else
-            {
-                _lblTopRoleBadge.BackColor = UITheme.WarningTint;
-                _lblTopRoleBadge.ForeColor = UITheme.Warning;
-            }
-
-            _lblWelcomeTitle.Text = $"Hola, {SessionContext.CurrentFullName}";
+            _lblWelcomeTitle.Text = $"Panel Operativo — {SessionContext.CurrentFullName}";
             _lblWelcomeMeta.Text =
                 $"{roleDisplay}  ·  {SessionContext.CurrentBranchName}  ·  " +
                 $"Descuento máximo autorizado: {MetricUnitFormatter.FormatPercentage(SessionContext.MaxAllowedDiscountPct)}";
@@ -1067,15 +973,6 @@ namespace MachineryRentalSystem.Forms.Auth
             _btnQuickReports.Enabled = true;
 
             HighlightActiveNav(_activeNavKey);
-        }
-
-        private static string BuildInitials(string fullName)
-        {
-            if (string.IsNullOrWhiteSpace(fullName)) return "US";
-            var parts = fullName.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            if (parts.Length == 1)
-                return parts[0].Substring(0, Math.Min(2, parts[0].Length)).ToUpperInvariant();
-            return $"{parts[0][0]}{parts[1][0]}".ToUpperInvariant();
         }
 
         public void RefreshDashboardData()

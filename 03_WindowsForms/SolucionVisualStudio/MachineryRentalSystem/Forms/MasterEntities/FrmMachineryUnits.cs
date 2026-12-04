@@ -356,31 +356,35 @@ namespace MachineryRentalSystem.Forms.MasterEntities
 
             if (diff < 0m)
             {
-                _maintStatusBanner.BackColor = UITheme.DangerTint;
-                _lblMaintStatus.ForeColor = UITheme.Danger;
-                _lblMaintStatus.Text = "⚠ El horómetro actual no puede ser menor al del último servicio.";
-                if (_maintStatusBanner.Controls.Count > 1) _maintStatusBanner.Controls[1].BackColor = UITheme.Danger;
+                UITheme.UpdateBanner(
+                    _maintStatusBanner,
+                    _lblMaintStatus,
+                    "[Error] El horómetro actual no puede ser menor al del último servicio.",
+                    BannerKind.Danger);
             }
             else if (diff >= 225m)
             {
-                _maintStatusBanner.BackColor = UITheme.DangerTint;
-                _lblMaintStatus.ForeColor = UITheme.Danger;
-                _lblMaintStatus.Text = $"⚠ {diff:N1} h desde el último servicio — Requiere mantenimiento preventivo pronto.";
-                if (_maintStatusBanner.Controls.Count > 1) _maintStatusBanner.Controls[1].BackColor = UITheme.Danger;
+                UITheme.UpdateBanner(
+                    _maintStatusBanner,
+                    _lblMaintStatus,
+                    $"[Urgente] {diff:N1} h desde el último servicio — Requiere mantenimiento preventivo pronto.",
+                    BannerKind.Danger);
             }
             else if (diff >= 180m)
             {
-                _maintStatusBanner.BackColor = UITheme.WarningTint;
-                _lblMaintStatus.ForeColor = UITheme.Warning;
-                _lblMaintStatus.Text = $"● {diff:N1} h trabajadas desde el último servicio — Próxima a revisión.";
-                if (_maintStatusBanner.Controls.Count > 1) _maintStatusBanner.Controls[1].BackColor = UITheme.WarningAccent;
+                UITheme.UpdateBanner(
+                    _maintStatusBanner,
+                    _lblMaintStatus,
+                    $"[Atención] {diff:N1} h trabajadas desde el último servicio — Próxima a revisión.",
+                    BannerKind.Warning);
             }
             else
             {
-                _maintStatusBanner.BackColor = UITheme.SuccessTint;
-                _lblMaintStatus.ForeColor = UITheme.Success;
-                _lblMaintStatus.Text = $"✓ {diff:N1} h trabajadas desde el último mantenimiento preventivo.";
-                if (_maintStatusBanner.Controls.Count > 1) _maintStatusBanner.Controls[1].BackColor = UITheme.Success;
+                UITheme.UpdateBanner(
+                    _maintStatusBanner,
+                    _lblMaintStatus,
+                    $"[OK] {diff:N1} h trabajadas desde el último mantenimiento preventivo.",
+                    BannerKind.Success);
             }
         }
 

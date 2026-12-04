@@ -681,14 +681,15 @@ namespace MachineryRentalSystem.Forms.Operations
                 _btnAddDetail.Enabled = !isClosed && canManage;
                 _btnCompleteOrder.Enabled = !isClosed && canManage;
 
-                _lblSelectedOrderContext.Text = isClosed
+                string contextText = isClosed
                     ? $"Orden {folio} ({unitCode}) — {UITheme.TranslateStatus(status)} (cerrada, sólo consulta)"
                     : $"Gestionando orden {folio} ({unitCode}) — {UITheme.TranslateStatus(status)}";
 
-                _selectedOrderBanner.BackColor = isClosed ? UITheme.SubtleBg : UITheme.WarningTint;
-                _lblSelectedOrderContext.ForeColor = isClosed ? UITheme.TextSecondary : UITheme.Warning;
-                if (_selectedOrderBanner.Controls.Count > 1)
-                    _selectedOrderBanner.Controls[1].BackColor = isClosed ? UITheme.BorderStrong : UITheme.WarningAccent;
+                UITheme.UpdateBanner(
+                    _selectedOrderBanner,
+                    _lblSelectedOrderContext,
+                    contextText,
+                    isClosed ? BannerKind.Neutral : BannerKind.Warning);
             }
             else
             {

@@ -502,19 +502,12 @@ namespace MachineryRentalSystem.Forms.Operations
                     _currentCustomerAvailableCredit = _customerRepo.GetCustomerAvailableCredit(customerId);
                     string tier = _customerRepo.GetCustomerTier(customerId);
 
-                    _lblCustomerCreditStatus.Text = $"Nivel: {tier}  ·  Crédito disponible: {MetricUnitFormatter.FormatCurrency(_currentCustomerAvailableCredit)}";
-                    if (_currentCustomerAvailableCredit > 0m)
-                    {
-                        _creditStatusBanner.BackColor = UITheme.SuccessTint;
-                        _lblCustomerCreditStatus.ForeColor = UITheme.Success;
-                        if (_creditStatusBanner.Controls.Count > 1) _creditStatusBanner.Controls[1].BackColor = UITheme.Success;
-                    }
-                    else
-                    {
-                        _creditStatusBanner.BackColor = UITheme.DangerTint;
-                        _lblCustomerCreditStatus.ForeColor = UITheme.Danger;
-                        if (_creditStatusBanner.Controls.Count > 1) _creditStatusBanner.Controls[1].BackColor = UITheme.Danger;
-                    }
+                    string creditText = $"Nivel: {tier}  ·  Crédito disponible: {MetricUnitFormatter.FormatCurrency(_currentCustomerAvailableCredit)}";
+                    UITheme.UpdateBanner(
+                        _creditStatusBanner,
+                        _lblCustomerCreditStatus,
+                        creditText,
+                        _currentCustomerAvailableCredit > 0m ? BannerKind.Success : BannerKind.Danger);
 
                     RecalculateBillingEstimate();
                 }
@@ -601,12 +594,12 @@ namespace MachineryRentalSystem.Forms.Operations
 
                 if (_currentCustomerAvailableCredit <= 0m || estimate.TotalAmount <= _currentCustomerAvailableCredit)
                 {
-                    _lblCreditCheckBadge.Text = "✓ Crédito suficiente";
+                    _lblCreditCheckBadge.Text = "[OK] Crédito suficiente";
                     _lblCreditCheckBadge.ForeColor = UITheme.Success;
                 }
                 else
                 {
-                    _lblCreditCheckBadge.Text = "⚠ Excede crédito disponible";
+                    _lblCreditCheckBadge.Text = "[Alerta] Excede crédito disponible";
                     _lblCreditCheckBadge.ForeColor = UITheme.Danger;
                 }
             }

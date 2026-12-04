@@ -64,9 +64,7 @@ namespace MachineryRentalSystem.Forms.QueriesAndReports
             var headerPanel = UITheme.CreateModuleHeader(
                 "Centro de Reportes Ejecutivos",
                 "Analítica de ingresos por sucursal, rentabilidad por modelo, productividad de personal, alertas de taller y utilización mensual.",
-                badgeText: "Inteligencia de Negocio",
-                badgeBackColor: Color.FromArgb(224, 231, 255),
-                badgeForeColor: UITheme.AccentIndigo);
+                badgeText: "Reportes");
 
             var bodyWrap = new Panel
             {
@@ -190,10 +188,12 @@ namespace MachineryRentalSystem.Forms.QueriesAndReports
 
         private static Panel BuildDynamicKpiTile(Color accent, out Label titleLabel, out Label valueLabel, Padding margin)
         {
+            _ = accent;
+
             var card = new Panel
             {
                 Dock = DockStyle.Fill,
-                BackColor = UITheme.CardBg,
+                BackColor = Color.White,
                 Margin = margin,
                 Padding = new Padding(1)
             };
@@ -203,22 +203,21 @@ namespace MachineryRentalSystem.Forms.QueriesAndReports
                 e.Graphics.DrawRectangle(pen, 0, 0, card.Width - 1, card.Height - 1);
             };
 
-            var stripe = new Panel { Dock = DockStyle.Left, Width = 4, BackColor = accent };
-            var content = new Panel { Dock = DockStyle.Fill, Padding = new Padding(12, 8, 10, 6) };
+            var content = new Panel { Dock = DockStyle.Fill, Padding = new Padding(12, 8, 10, 6), BackColor = Color.White };
 
             titleLabel = new Label
             {
-                Text = "INDICADOR",
+                Text = "Indicador",
                 Dock = DockStyle.Top,
                 Height = 18,
-                Font = UITheme.FontSectionHeader,
-                ForeColor = UITheme.TextMuted
+                Font = UITheme.FontLabel,
+                ForeColor = UITheme.TextSecondary
             };
             valueLabel = new Label
             {
                 Text = "—",
                 Dock = DockStyle.Fill,
-                Font = new Font("Segoe UI", 13.5f, FontStyle.Bold),
+                Font = new Font("Segoe UI", 13f, FontStyle.Bold),
                 ForeColor = UITheme.TextPrimary,
                 TextAlign = ContentAlignment.MiddleLeft
             };
@@ -226,7 +225,6 @@ namespace MachineryRentalSystem.Forms.QueriesAndReports
             content.Controls.Add(valueLabel);
             content.Controls.Add(titleLabel);
             card.Controls.Add(content);
-            card.Controls.Add(stripe);
             return card;
         }
 

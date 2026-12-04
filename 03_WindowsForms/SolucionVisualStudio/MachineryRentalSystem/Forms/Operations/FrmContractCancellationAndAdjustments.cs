@@ -427,24 +427,27 @@ namespace MachineryRentalSystem.Forms.Operations
 
             if (Math.Abs(deltaPct) < 0.01m)
             {
-                _deltaBanner.BackColor = UITheme.SubtleBg;
-                _lblDeltaStatus.ForeColor = UITheme.TextSecondary;
-                _lblDeltaStatus.Text = "Sin cambios en tarifa diaria respecto al valor vigente.";
-                if (_deltaBanner.Controls.Count > 1) _deltaBanner.Controls[1].BackColor = UITheme.BorderStrong;
+                UITheme.UpdateBanner(
+                    _deltaBanner,
+                    _lblDeltaStatus,
+                    "Sin cambios en tarifa diaria respecto al valor vigente.",
+                    BannerKind.Neutral);
             }
             else if (isValid)
             {
-                _deltaBanner.BackColor = UITheme.SuccessTint;
-                _lblDeltaStatus.ForeColor = UITheme.Success;
-                _lblDeltaStatus.Text = $"✓ Variación: {sign}{deltaPct:N1}% — Dentro del margen autorizado (±25%).";
-                if (_deltaBanner.Controls.Count > 1) _deltaBanner.Controls[1].BackColor = UITheme.Success;
+                UITheme.UpdateBanner(
+                    _deltaBanner,
+                    _lblDeltaStatus,
+                    $"[Válido] Variación: {sign}{deltaPct:N1}% — Dentro del margen autorizado (±25%).",
+                    BannerKind.Success);
             }
             else
             {
-                _deltaBanner.BackColor = UITheme.DangerTint;
-                _lblDeltaStatus.ForeColor = UITheme.Danger;
-                _lblDeltaStatus.Text = $"⚠ Variación: {sign}{deltaPct:N1}% — Excede el límite permitido de ±25%.";
-                if (_deltaBanner.Controls.Count > 1) _deltaBanner.Controls[1].BackColor = UITheme.Danger;
+                UITheme.UpdateBanner(
+                    _deltaBanner,
+                    _lblDeltaStatus,
+                    $"[Fuera de rango] Variación: {sign}{deltaPct:N1}% — Excede el límite permitido de ±25%.",
+                    BannerKind.Danger);
             }
         }
 
@@ -457,14 +460,18 @@ namespace MachineryRentalSystem.Forms.Operations
             if (isRateAdjust)
             {
                 _btnApplyAdjustment.Text = "Aplicar Ajuste de Tarifa";
-                _btnApplyAdjustment.BackColor = UITheme.Success;
-                _btnApplyAdjustment.FlatAppearance.MouseOverBackColor = UITheme.SuccessHover;
+                _btnApplyAdjustment.BackColor = UITheme.Primary;
+                _btnApplyAdjustment.ForeColor = Color.White;
+                _btnApplyAdjustment.FlatAppearance.BorderColor = UITheme.PrimaryHover;
+                _btnApplyAdjustment.FlatAppearance.MouseOverBackColor = UITheme.PrimaryHover;
             }
             else
             {
                 _btnApplyAdjustment.Text = "Confirmar Baja Técnica Definitiva";
-                _btnApplyAdjustment.BackColor = UITheme.Danger;
-                _btnApplyAdjustment.FlatAppearance.MouseOverBackColor = UITheme.DangerHover;
+                _btnApplyAdjustment.BackColor = UITheme.DangerTint;
+                _btnApplyAdjustment.ForeColor = UITheme.Danger;
+                _btnApplyAdjustment.FlatAppearance.BorderColor = UITheme.Danger;
+                _btnApplyAdjustment.FlatAppearance.MouseOverBackColor = UITheme.SecondaryHover;
             }
         }
 
