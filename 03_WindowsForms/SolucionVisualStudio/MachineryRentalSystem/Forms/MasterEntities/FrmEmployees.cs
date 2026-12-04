@@ -172,7 +172,7 @@ namespace MachineryRentalSystem.Forms.MasterEntities
             _btnExportEmployeesCsv = UITheme.CreateSecondaryButton("Exportar CSV", 106, 30);
             _btnExportEmployeesCsv.Dock = DockStyle.Bottom;
             _btnExportEmployeesCsv.Margin = new Padding(4, 0, 0, 4);
-            _btnExportEmployeesCsv.Click += (_, _) => GridViewStyler.ExportDataGridViewToCsv(_dgvEmployees, "Empleados_MachineryRental.csv");
+            _btnExportEmployeesCsv.Click += (_, _) => GridViewStyler.ExportDataGridViewToCsv(_dgvEmployees, "Empleados_Maquinaria.csv");
 
             filterLayout.Controls.Add(UITheme.CreateStackedField("Sucursal", _cboFilterBranch), 0, 0);
             filterLayout.Controls.Add(UITheme.CreateStackedField("Perfil de acceso", _cboFilterRole), 1, 0);
@@ -363,7 +363,7 @@ namespace MachineryRentalSystem.Forms.MasterEntities
 
             _btnExportRolesCsv = UITheme.CreateSecondaryButton("Exportar CSV", 112, 30);
             _btnExportRolesCsv.Margin = new Padding(2, 2, 0, 0);
-            _btnExportRolesCsv.Click += (_, _) => GridViewStyler.ExportDataGridViewToCsv(_dgvUserRoles, "Roles_Usuarios_MachineryRental.csv");
+            _btnExportRolesCsv.Click += (_, _) => GridViewStyler.ExportDataGridViewToCsv(_dgvUserRoles, "Roles_Usuarios_Maquinaria.csv");
 
             topSelector.Controls.AddRange(new Control[] { lblSelect, _cboRoleEmployeeSelector, _btnReloadRoles, _btnExportRolesCsv });
 

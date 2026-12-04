@@ -92,7 +92,7 @@ namespace MachineryRentalSystem.Forms.Auth
 
         private void InitializeComponent()
         {
-            Text = "Machinery Rental — Panel de Operaciones";
+            Text = "Maquinaria — Panel de Operaciones";
             Size = new Size(1420, 880);
             MinimumSize = new Size(1160, 720);
             StartPosition = FormStartPosition.CenterScreen;
@@ -171,7 +171,7 @@ namespace MachineryRentalSystem.Forms.Auth
 
             var lblBrandName = new Label
             {
-                Text = "Machinery Rental",
+                Text = "Maquinaria",
                 ForeColor = UITheme.TextPrimary,
                 Font = new Font("Segoe UI", 10.25f, FontStyle.Bold),
                 Dock = DockStyle.Top,

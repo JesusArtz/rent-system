@@ -114,7 +114,7 @@ namespace MachineryRentalSystem.Forms.MasterEntities
 
             _btnExportCsv = UITheme.CreateSecondaryButton("Exportar CSV", 112, 30);
             _btnExportCsv.Margin = new Padding(2, 2, 0, 0);
-            _btnExportCsv.Click += (_, _) => GridViewStyler.ExportDataGridViewToCsv(_dgvSuppliers, "Proveedores_MachineryRental.csv");
+            _btnExportCsv.Click += (_, _) => GridViewStyler.ExportDataGridViewToCsv(_dgvSuppliers, "Proveedores_Maquinaria.csv");
 
             searchPanel.Controls.AddRange(new Control[] { _txtSearch, _chkOnlyActive, _btnSearch, _btnExportCsv });
 
