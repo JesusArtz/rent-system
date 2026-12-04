@@ -1,7 +1,6 @@
 using System;
 using System.Data;
 using System.Drawing;
-using System.Globalization;
 using System.Windows.Forms;
 using MachineryRentalSystem.Data.Repositories;
 using MachineryRentalSystem.Services;
@@ -10,21 +9,19 @@ using MachineryRentalSystem.Utils.Helpers;
 namespace MachineryRentalSystem.Forms.Operations
 {
     /// <summary>
-    /// Formulario operativo transaccional para la creación y gestión de Órdenes de Mantenimiento (Maestro-Detalle).
-    /// Controla órdenes de servicio preventivo y correctivo, asignación de refacciones métricas (PZA, L, KG, M, H)
-    /// y liberación técnica de la maquinaria a estado AVAILABLE con actualización de horómetro.
+    /// Gestión de Órdenes de Mantenimiento Preventivo y Correctivo (Maestro-Detalle),
+    /// consumo de refacciones e insumos métricos y liberación técnica a patio.
     /// </summary>
     public sealed class FrmMaintenanceOrders : Form
     {
-        private static readonly CultureInfo EsMxCulture = new("es-MX");
-
         private readonly MaintenanceRepository _maintRepo;
         private readonly MachineryRepository _machineryRepo;
         private readonly CatalogRepository _catalogRepo;
         private readonly EmployeeRepository _employeeRepo;
         private readonly SupplierRepository _supplierRepo;
+        private readonly ToolTip _toolTip = new();
 
-        // Entradas del Encabezado (Maestro)
+        // Nueva orden
         private TextBox _txtOrderFolio = null!;
         private ComboBox _cboUnit = null!;
         private ComboBox _cboMaintenanceType = null!;
@@ -36,27 +33,29 @@ namespace MachineryRentalSystem.Forms.Operations
         private TextBox _txtTechnicalDiagnosis = null!;
         private Button _btnCreateOrder = null!;
 
-        // Entradas del Detalle (Refacciones / Tareas)
+        // Gestión de orden seleccionada
+        private Panel _selectedOrderBanner = null!;
+        private Label _lblSelectedOrderContext = null!;
         private TextBox _txtPartDescription = null!;
         private ComboBox _cboItemType = null!;
         private NumericUpDown _nudQuantity = null!;
         private ComboBox _cboMetricUnitCode = null!;
         private NumericUpDown _nudUnitCost = null!;
+        private Label _lblLinePreview = null!;
         private Button _btnAddDetail = null!;
 
-        // Finalización / Cierre de Orden
         private NumericUpDown _nudHourMeterAtExit = null!;
         private Button _btnCompleteOrder = null!;
 
-        // Grillas Maestro-Detalle y Filtros
+        // Grillas y filtros
         private ComboBox _cboStatusFilter = null!;
         private Button _btnRefresh = null!;
         private Button _btnExportCsv = null!;
         private DataGridView _dgvMaintenanceOrders = null!;
         private DataGridView _dgvMaintenanceDetails = null!;
-
-        // Indicador de Totales de la Orden Seleccionada
         private Label _lblSelectedOrderSummary = null!;
+        private Label _lblOrdersCount = null!;
+        private Label _lblDetailsHeader = null!;
 
         public FrmMaintenanceOrders(
             MaintenanceRepository? maintRepo = null,
@@ -76,279 +75,264 @@ namespace MachineryRentalSystem.Forms.Operations
             GenerateNextFolio();
             ApplySecurityPermissions();
             LoadMaintenanceOrders();
+            UpdatePartLinePreview();
         }
 
         private void InitializeComponent()
         {
-            Text = "Órdenes de Mantenimiento Preventivo y Correctivo (Maestro-Detalle) — MachineryRentalDB";
-            Size = new Size(1300, 850);
-            MinimumSize = new Size(1100, 750);
-            StartPosition = FormStartPosition.CenterParent;
-            Font = new Font("Segoe UI", 9.25f, FontStyle.Regular);
-            BackColor = GridViewStyler.CorporateSurfaceLight;
+            UITheme.ConfigureModuleForm(
+                this,
+                "Taller y Mantenimiento",
+                new Size(1360, 870),
+                new Size(1120, 740));
 
-            // 1. Encabezado Corporativo
-            var headerPanel = new Panel
-            {
-                Dock = DockStyle.Top,
-                Height = 65,
-                BackColor = GridViewStyler.CorporateDarkNavy,
-                Padding = new Padding(20, 10, 20, 10)
-            };
+            var headerPanel = UITheme.CreateModuleHeader(
+                "Órdenes de Taller y Mantenimiento",
+                "Abre servicios preventivos o correctivos, registra refacciones e insumos (PZA, L, KG, M, H) y libera equipos a patio.",
+                badgeText: "Taller Mecánico");
 
-            var lblTitle = new Label
-            {
-                Text = "Órdenes de Mantenimiento Preventivo y Correctivo (Maestro-Detalle)",
-                ForeColor = Color.White,
-                Font = new Font("Segoe UI", 13.5f, FontStyle.Bold),
-                AutoSize = true,
-                Location = new Point(16, 8)
-            };
+            var readOnlyBanner = UITheme.CreateReadOnlyNoticeBanner();
 
-            var lblSubtitle = new Label
-            {
-                Text = "Gestión de taller, consumo métrico de refacciones e insumos (L, PZA, KG), diagnóstico técnico y liberación a disponible",
-                ForeColor = Color.FromArgb(200, 215, 235),
-                Font = new Font("Segoe UI", 8.75f, FontStyle.Regular),
-                AutoSize = true,
-                Location = new Point(18, 35)
-            };
-
-            headerPanel.Controls.Add(lblTitle);
-            headerPanel.Controls.Add(lblSubtitle);
-
-            // 2. Contenedor Dividido: Superior (Creación y Gestión) / Inferior (Grillas Maestro-Detalle)
-            var splitMain = new SplitContainer
+            var bodyWrap = new Panel
             {
                 Dock = DockStyle.Fill,
-                Orientation = Orientation.Horizontal,
-                SplitterDistance = 440,
-                Padding = new Padding(10)
+                Padding = new Padding(16, 10, 16, 14),
+                BackColor = UITheme.CanvasBg
             };
 
-            // SECCIÓN SUPERIOR: Panel Izquierdo (Encabezado de Orden) / Panel Derecho (Detalles e Insumos + Cierre)
-            var topPanel = new TableLayoutPanel
+            var splitMain = UITheme.CreateSplitContainer(
+                Orientation.Horizontal,
+                initialDistance: 450,
+                panel1Ratio: 0.57);
+
+            var topGrid = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
                 ColumnCount = 2,
                 RowCount = 1,
-                Padding = new Padding(0)
+                BackColor = UITheme.CanvasBg
             };
-            topPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
-            topPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+            topGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+            topGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+            topGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
-            // Columna 1 Superior: Encabezado de la Orden
-            var grpHeader = new GroupBox
-            {
-                Text = "Creación de Encabezado de Orden de Mantenimiento",
-                Dock = DockStyle.Fill,
-                Font = new Font("Segoe UI", 9.25f, FontStyle.Bold),
-                Padding = new Padding(12)
-            };
+            // CARD 1: Nueva Orden de Taller
+            var headerCard = UITheme.CreateCard(
+                "1. Abrir Nueva Orden de Taller",
+                out var headerBody,
+                subtitle: "Al abrir la orden, la máquina pasará automáticamente a estado de mantenimiento.",
+                accentColor: UITheme.Primary,
+                bodyPadding: new Padding(12, 8, 12, 10));
+            headerCard.Margin = new Padding(0, 0, 6, 0);
+
+            var headerScroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = UITheme.CardBg };
 
             var tlpHeader = new TableLayoutPanel
             {
-                Dock = DockStyle.Fill,
+                Dock = DockStyle.Top,
+                Height = 320,
                 ColumnCount = 2,
-                RowCount = 8,
-                Font = new Font("Segoe UI", 9f, FontStyle.Regular)
+                RowCount = 6,
+                Padding = new Padding(0, 2, 4, 2)
             };
-            tlpHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 150f));
-            tlpHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            tlpHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+            tlpHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+            for (int r = 0; r < 6; r++)
+                tlpHeader.RowStyles.Add(new RowStyle(SizeType.Absolute, 52f));
 
-            for (int r = 0; r < 8; r++)
-                tlpHeader.RowStyles.Add(new RowStyle(SizeType.Absolute, 35f));
-
-            // Fila 0: Folio Orden
-            tlpHeader.Controls.Add(new Label { Text = "Folio de Orden:", Anchor = AnchorStyles.Left, AutoSize = true }, 0, 0);
-            _txtOrderFolio = new TextBox { Dock = DockStyle.Fill, Font = new Font("Segoe UI", 9f, FontStyle.Bold), MaxLength = 25 };
-            tlpHeader.Controls.Add(_txtOrderFolio, 1, 0);
-
-            // Fila 1: Unidad de Maquinaria
-            tlpHeader.Controls.Add(new Label { Text = "Unidad de Maquinaria:", Anchor = AnchorStyles.Left, AutoSize = true }, 0, 1);
-            _cboUnit = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
+            _txtOrderFolio = new TextBox { Font = UITheme.FontBodyBold, MaxLength = 25 };
+            _cboUnit = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
             _cboUnit.SelectedIndexChanged += OnUnitChanged;
-            tlpHeader.Controls.Add(_cboUnit, 1, 1);
 
-            // Fila 2: Tipo de Mantenimiento
-            tlpHeader.Controls.Add(new Label { Text = "Tipo Mantenimiento:", Anchor = AnchorStyles.Left, AutoSize = true }, 0, 2);
-            _cboMaintenanceType = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
+            _cboMaintenanceType = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
             _cboMaintenanceType.SelectedIndexChanged += OnMaintenanceTypeChanged;
-            tlpHeader.Controls.Add(_cboMaintenanceType, 1, 2);
 
-            // Fila 3: Técnico Responsable
-            tlpHeader.Controls.Add(new Label { Text = "Técnico Asignado:", Anchor = AnchorStyles.Left, AutoSize = true }, 0, 3);
-            _cboTechnician = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
-            tlpHeader.Controls.Add(_cboTechnician, 1, 3);
+            _cboTechnician = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
+            _cboSupplier = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
+            _dtpScheduledCompletion = new DateTimePicker { Format = DateTimePickerFormat.Short, Value = DateTime.Today.AddDays(3) };
+            _nudHourMeterAtEntry = new NumericUpDown { Minimum = 0m, Maximum = 999999m, DecimalPlaces = 2, ThousandsSeparator = true };
+            _nudLaborCost = new NumericUpDown { Minimum = 0m, Maximum = 1000000m, DecimalPlaces = 2, Increment = 100m, ThousandsSeparator = true, Value = 1500.00m };
+            _txtTechnicalDiagnosis = new TextBox { MaxLength = 300, PlaceholderText = "Ej. Cambio de filtros y aceite de 250 h, revisión de mangueras..." };
 
-            // Fila 4: Taller Externo / Proveedor (Opcional)
-            tlpHeader.Controls.Add(new Label { Text = "Proveedor / Taller Ext.:", Anchor = AnchorStyles.Left, AutoSize = true }, 0, 4);
-            _cboSupplier = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
-            tlpHeader.Controls.Add(_cboSupplier, 1, 4);
+            tlpHeader.Controls.Add(UITheme.CreateStackedField("Folio de orden", _txtOrderFolio, required: true), 0, 0);
+            tlpHeader.Controls.Add(UITheme.CreateStackedField("Unidad de maquinaria", _cboUnit, required: true), 1, 0);
+            tlpHeader.Controls.Add(UITheme.CreateStackedField("Tipo de servicio", _cboMaintenanceType, required: true), 0, 1);
+            tlpHeader.Controls.Add(UITheme.CreateStackedField("Técnico responsable", _cboTechnician), 1, 1);
+            tlpHeader.Controls.Add(UITheme.CreateStackedField("Taller externo (opcional)", _cboSupplier), 0, 2);
+            tlpHeader.Controls.Add(UITheme.CreateStackedField("Entrega estimada", _dtpScheduledCompletion), 1, 2);
+            tlpHeader.Controls.Add(UITheme.CreateStackedField("Horómetro entrada (h)", _nudHourMeterAtEntry), 0, 3);
+            tlpHeader.Controls.Add(UITheme.CreateStackedField("Mano de obra ($ MXN)", _nudLaborCost), 1, 3);
 
-            // Fila 5: Fecha Estimada y Horómetro Entrada
-            tlpHeader.Controls.Add(new Label { Text = "Fecha Est. / Horóm. (h):", Anchor = AnchorStyles.Left, AutoSize = true }, 0, 5);
-            var pnlDateHour = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
-            pnlDateHour.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55f));
-            pnlDateHour.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45f));
-            _dtpScheduledCompletion = new DateTimePicker { Dock = DockStyle.Fill, Format = DateTimePickerFormat.Short, Value = DateTime.Today.AddDays(3) };
-            _nudHourMeterAtEntry = new NumericUpDown { Dock = DockStyle.Fill, Minimum = 0m, Maximum = 999999m, DecimalPlaces = 2 };
-            pnlDateHour.Controls.Add(_dtpScheduledCompletion, 0, 0);
-            pnlDateHour.Controls.Add(_nudHourMeterAtEntry, 1, 0);
-            tlpHeader.Controls.Add(pnlDateHour, 1, 5);
+            var diagField = UITheme.CreateStackedField("Diagnóstico técnico / alcance", _txtTechnicalDiagnosis);
+            tlpHeader.Controls.Add(diagField, 0, 4);
+            tlpHeader.SetColumnSpan(diagField, 2);
 
-            // Fila 6: Costo Mano de Obra y Diagnóstico
-            tlpHeader.Controls.Add(new Label { Text = "Mano Obra ($) / Diag.:", Anchor = AnchorStyles.Left, AutoSize = true }, 0, 6);
-            var pnlLaborDiag = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
-            pnlLaborDiag.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 35f));
-            pnlLaborDiag.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 65f));
-            _nudLaborCost = new NumericUpDown { Dock = DockStyle.Fill, Minimum = 0m, Maximum = 1000000m, DecimalPlaces = 2, Value = 1500.00m };
-            _txtTechnicalDiagnosis = new TextBox { Dock = DockStyle.Fill, MaxLength = 300, Text = "Servicio preventivo programado de 250 horas" };
-            pnlLaborDiag.Controls.Add(_nudLaborCost, 0, 0);
-            pnlLaborDiag.Controls.Add(_txtTechnicalDiagnosis, 1, 0);
-            tlpHeader.Controls.Add(pnlLaborDiag, 1, 6);
-
-            // Fila 7: Botón Crear Orden
-            var pnlCreateBtn = new Panel { Dock = DockStyle.Fill };
-            _btnCreateOrder = GridViewStyler.CreateActionButton("Crear Orden de Mantenimiento", GridViewStyler.CorporateSuccessGreen, 260, 32);
+            _btnCreateOrder = UITheme.CreateSuccessButton("Abrir Orden de Mantenimiento", 240, 36);
             _btnCreateOrder.Click += OnCreateOrderClicked;
-            pnlCreateBtn.Controls.Add(_btnCreateOrder);
-            tlpHeader.Controls.Add(pnlCreateBtn, 1, 7);
+            var createWrap = UITheme.CreateActionGrid(1, _btnCreateOrder);
+            tlpHeader.Controls.Add(createWrap, 0, 5);
+            tlpHeader.SetColumnSpan(createWrap, 2);
 
-            grpHeader.Controls.Add(tlpHeader);
-            topPanel.Controls.Add(grpHeader, 0, 0);
+            headerScroll.Controls.Add(tlpHeader);
+            headerBody.Controls.Add(headerScroll);
+            topGrid.Controls.Add(headerCard, 0, 0);
 
-            // Columna 2 Superior: Detalle de Refacciones e Insumos + Cierre y Liberación
-            var pnlRightTop = new Panel { Dock = DockStyle.Fill, Padding = new Padding(6, 0, 0, 0) };
+            // CARD 2: Gestión de Orden Seleccionada (Refacciones + Cierre)
+            var detailCard = UITheme.CreateCard(
+                "2. Refacciones y Liberación de la Orden Seleccionada",
+                out var detailBody,
+                subtitle: "Selecciona una orden abierta en la tabla inferior para agregar insumos o concluirla.",
+                accentColor: UITheme.WarningAccent,
+                bodyPadding: new Padding(12, 8, 12, 10));
+            detailCard.Margin = new Padding(6, 0, 0, 0);
 
-            var grpDetails = new GroupBox
-            {
-                Text = "Gestión de Refacciones, Lubricantes y Conclusión de Servicio",
-                Dock = DockStyle.Fill,
-                Font = new Font("Segoe UI", 9.25f, FontStyle.Bold),
-                Padding = new Padding(12)
-            };
+            var detailScroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = UITheme.CardBg };
+
+            _selectedOrderBanner = UITheme.CreateBanner("Selecciona una orden en la tabla inferior para gestionarla.", BannerKind.Info, out _lblSelectedOrderContext, height: 34);
 
             var tlpDetails = new TableLayoutPanel
             {
-                Dock = DockStyle.Fill,
+                Dock = DockStyle.Top,
+                Height = 328,
                 ColumnCount = 2,
                 RowCount = 6,
-                Font = new Font("Segoe UI", 9f, FontStyle.Regular)
+                Padding = new Padding(0, 6, 4, 2)
             };
-            tlpDetails.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 140f));
-            tlpDetails.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            tlpDetails.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+            tlpDetails.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+            tlpDetails.RowStyles.Add(new RowStyle(SizeType.Absolute, 52f)); // Descripción
+            tlpDetails.RowStyles.Add(new RowStyle(SizeType.Absolute, 52f)); // Tipo | Unidad métrica
+            tlpDetails.RowStyles.Add(new RowStyle(SizeType.Absolute, 52f)); // Cantidad | Costo
+            tlpDetails.RowStyles.Add(new RowStyle(SizeType.Absolute, 44f)); // Subtotal + Botón Agregar
+            tlpDetails.RowStyles.Add(new RowStyle(SizeType.Absolute, 26f)); // Divisor Cierre
+            tlpDetails.RowStyles.Add(new RowStyle(SizeType.Absolute, 56f)); // Horóm salida | Botón Concluir
 
-            for (int r = 0; r < 6; r++)
-                tlpDetails.RowStyles.Add(new RowStyle(SizeType.Absolute, 35f));
-
-            // Fila 0: Concepto / Refacción
-            tlpDetails.Controls.Add(new Label { Text = "Refacción / Tarea:", Anchor = AnchorStyles.Left, AutoSize = true }, 0, 0);
-            _txtPartDescription = new TextBox { Dock = DockStyle.Fill, MaxLength = 150, Text = "Filtro de Aceite de Motor 15W40" };
-            tlpDetails.Controls.Add(_txtPartDescription, 1, 0);
-
-            // Fila 1: Tipo de Ítem y Unidad Métrica
-            tlpDetails.Controls.Add(new Label { Text = "Tipo Ítem / U. Métrica:", Anchor = AnchorStyles.Left, AutoSize = true }, 0, 1);
-            var pnlItemUnit = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
-            pnlItemUnit.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 60f));
-            pnlItemUnit.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 40f));
-            _cboItemType = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
-            _cboItemType.Items.AddRange(new object[] { "SparePart", "LubricantLiters", "LaborHours", "ExternalService" });
+            _txtPartDescription = new TextBox { MaxLength = 150, PlaceholderText = "Ej. Filtro de aceite 15W40, sello hidráulico..." };
+            _cboItemType = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
+            _cboItemType.Items.AddRange(new object[]
+            {
+                new ComboOption("SparePart", "Refacción"),
+                new ComboOption("LubricantLiters", "Lubricante / Fluido"),
+                new ComboOption("LaborHours", "Mano de obra"),
+                new ComboOption("ExternalService", "Servicio externo")
+            });
             _cboItemType.SelectedIndex = 0;
 
-            _cboMetricUnitCode = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
-            _cboMetricUnitCode.Items.AddRange(new object[] { "PZA", "L", "KG", "M", "H" });
+            _cboMetricUnitCode = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
+            _cboMetricUnitCode.Items.AddRange(new object[]
+            {
+                new ComboOption("PZA", "PZA — Pieza"),
+                new ComboOption("L", "L — Litros"),
+                new ComboOption("KG", "KG — Kilogramos"),
+                new ComboOption("M", "M — Metros"),
+                new ComboOption("H", "H — Horas")
+            });
             _cboMetricUnitCode.SelectedIndex = 0;
 
-            pnlItemUnit.Controls.Add(_cboItemType, 0, 0);
-            pnlItemUnit.Controls.Add(_cboMetricUnitCode, 1, 0);
-            tlpDetails.Controls.Add(pnlItemUnit, 1, 1);
+            _nudQuantity = new NumericUpDown { Minimum = 0.01m, Maximum = 10000m, DecimalPlaces = 2, Value = 1.00m };
+            _nudUnitCost = new NumericUpDown { Minimum = 0m, Maximum = 500000m, DecimalPlaces = 2, Increment = 50m, ThousandsSeparator = true, Value = 450.00m };
+            _nudQuantity.ValueChanged += (_, _) => UpdatePartLinePreview();
+            _nudUnitCost.ValueChanged += (_, _) => UpdatePartLinePreview();
 
-            // Fila 2: Cantidad y Costo Unitario
-            tlpDetails.Controls.Add(new Label { Text = "Cantidad / Costo Unit.:", Anchor = AnchorStyles.Left, AutoSize = true }, 0, 2);
-            var pnlQtyCost = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
-            pnlQtyCost.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
-            pnlQtyCost.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
-            _nudQuantity = new NumericUpDown { Dock = DockStyle.Fill, Minimum = 0.01m, Maximum = 10000m, DecimalPlaces = 2, Value = 1.00m };
-            _nudUnitCost = new NumericUpDown { Dock = DockStyle.Fill, Minimum = 0m, Maximum = 500000m, DecimalPlaces = 2, Value = 450.00m };
-            pnlQtyCost.Controls.Add(_nudQuantity, 0, 0);
-            pnlQtyCost.Controls.Add(_nudUnitCost, 1, 0);
-            tlpDetails.Controls.Add(pnlQtyCost, 1, 2);
-
-            // Fila 3: Botón Agregar Detalle
-            var pnlAddDetailBtn = new Panel { Dock = DockStyle.Fill };
-            _btnAddDetail = GridViewStyler.CreateActionButton("Agregar Refacción / Tarea al Detalle", GridViewStyler.CorporatePrimaryBlue, 270, 32);
-            _btnAddDetail.Click += OnAddDetailClicked;
-            pnlAddDetailBtn.Controls.Add(_btnAddDetail);
-            tlpDetails.Controls.Add(pnlAddDetailBtn, 1, 3);
-
-            // Fila 4: Conclusión de Mantenimiento (Horómetro de Salida y Botón Liberar)
-            tlpDetails.Controls.Add(new Label { Text = "Horóm. Salida (h):", Anchor = AnchorStyles.Left, AutoSize = true }, 0, 4);
-            _nudHourMeterAtExit = new NumericUpDown { Dock = DockStyle.Fill, Minimum = 0m, Maximum = 999999m, DecimalPlaces = 2 };
-            tlpDetails.Controls.Add(_nudHourMeterAtExit, 1, 4);
-
-            // Fila 5: Botón Concluir y Liberar Unidad
-            var pnlCompleteBtn = new Panel { Dock = DockStyle.Fill };
-            _btnCompleteOrder = GridViewStyler.CreateActionButton("Concluir Mantenimiento y Liberar Unidad (AVAILABLE)", GridViewStyler.CorporateAccentAmber, 360, 32);
-            _btnCompleteOrder.Click += OnCompleteOrderClicked;
-            pnlCompleteBtn.Controls.Add(_btnCompleteOrder);
-            tlpDetails.Controls.Add(pnlCompleteBtn, 1, 5);
-
-            grpDetails.Controls.Add(tlpDetails);
-            pnlRightTop.Controls.Add(grpDetails);
-            topPanel.Controls.Add(pnlRightTop, 1, 0);
-
-            splitMain.Panel1.Controls.Add(topPanel);
-
-            // SECCIÓN INFERIOR: Maestro-Detalle de Órdenes y Partidas de Taller
-            var grpOrdersGrid = new GroupBox
+            _lblLinePreview = new Label
             {
-                Text = "Órdenes de Mantenimiento Registradas y Partidas de Taller (Maestro-Detalle)",
+                Text = "Total partida: $450.00 MXN",
+                Font = UITheme.FontBodyBold,
+                ForeColor = UITheme.Primary,
                 Dock = DockStyle.Fill,
-                Font = new Font("Segoe UI", 9.25f, FontStyle.Bold),
-                Padding = new Padding(10)
+                TextAlign = ContentAlignment.MiddleLeft,
+                Padding = new Padding(4, 0, 0, 0)
             };
+
+            _btnAddDetail = UITheme.CreatePrimaryButton("+ Agregar a la Orden", 180, 34);
+            _btnAddDetail.Dock = DockStyle.Fill;
+            _btnAddDetail.Margin = new Padding(4, 4, 4, 4);
+            _btnAddDetail.Click += OnAddDetailClicked;
+
+            var closeDivider = UITheme.CreateSectionDivider("Cierre de Servicio y Liberación a Patio");
+
+            _nudHourMeterAtExit = new NumericUpDown { Minimum = 0m, Maximum = 999999m, DecimalPlaces = 2, ThousandsSeparator = true };
+            _btnCompleteOrder = UITheme.CreateWarningButton("Concluir y Liberar Unidad", 200, 36, _toolTip, "Cierra la orden seleccionada y regresa el equipo a estado Disponible");
+            _btnCompleteOrder.Dock = DockStyle.Bottom;
+            _btnCompleteOrder.Margin = new Padding(4, 0, 4, 4);
+            _btnCompleteOrder.Click += OnCompleteOrderClicked;
+
+            var descField = UITheme.CreateStackedField("Descripción de refacción o tarea", _txtPartDescription, required: true);
+            tlpDetails.Controls.Add(descField, 0, 0);
+            tlpDetails.SetColumnSpan(descField, 2);
+
+            tlpDetails.Controls.Add(UITheme.CreateStackedField("Tipo de concepto", _cboItemType), 0, 1);
+            tlpDetails.Controls.Add(UITheme.CreateStackedField("Unidad de medida", _cboMetricUnitCode), 1, 1);
+            tlpDetails.Controls.Add(UITheme.CreateStackedField("Cantidad", _nudQuantity), 0, 2);
+            tlpDetails.Controls.Add(UITheme.CreateStackedField("Costo unitario ($)", _nudUnitCost), 1, 2);
+            tlpDetails.Controls.Add(_lblLinePreview, 0, 3);
+            tlpDetails.Controls.Add(_btnAddDetail, 1, 3);
+            tlpDetails.Controls.Add(closeDivider, 0, 4);
+            tlpDetails.SetColumnSpan(closeDivider, 2);
+            tlpDetails.Controls.Add(UITheme.CreateStackedField("Horómetro de salida (h)", _nudHourMeterAtExit), 0, 5);
+            tlpDetails.Controls.Add(_btnCompleteOrder, 1, 5);
+
+            detailScroll.Controls.Add(tlpDetails);
+            detailScroll.Controls.Add(_selectedOrderBanner);
+            detailBody.Controls.Add(detailScroll);
+            topGrid.Controls.Add(detailCard, 1, 0);
+
+            splitMain.Panel1.Controls.Add(topGrid);
+
+            // INFERIOR: Maestro-Detalle de órdenes y partidas
+            var ordersCard = UITheme.CreateCard("Órdenes de Taller y Partidas de Refacciones", out var ordersBody, bodyPadding: new Padding(12, 8, 12, 0));
 
             var pnlToolBar = new FlowLayoutPanel
             {
                 Dock = DockStyle.Top,
-                Height = 38,
-                FlowDirection = FlowDirection.LeftToRight
+                Height = 42,
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents = false,
+                Padding = new Padding(0, 2, 0, 4)
             };
 
-            pnlToolBar.Controls.Add(new Label { Text = "Filtrar por Estado:", AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(4, 7, 4, 4) });
-            _cboStatusFilter = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 140, Margin = new Padding(4, 4, 10, 4) };
-            _cboStatusFilter.Items.AddRange(new object[] { "Todos", "Open", "InProgress", "Completed", "Cancelled" });
+            var lblFilter = UITheme.CreateFieldLabel("Estado:");
+            lblFilter.Margin = new Padding(2, 7, 4, 0);
+
+            _cboStatusFilter = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 148, Margin = new Padding(0, 3, 10, 0) };
+            _cboStatusFilter.Items.AddRange(new object[]
+            {
+                new ComboOption("Todos", "Todos los estados"),
+                new ComboOption("Open", "Abierta"),
+                new ComboOption("InProgress", "En Proceso"),
+                new ComboOption("Completed", "Completada"),
+                new ComboOption("Cancelled", "Cancelada")
+            });
             _cboStatusFilter.SelectedIndex = 0;
-            _cboStatusFilter.SelectedIndexChanged += (s, e) => LoadMaintenanceOrders();
-            pnlToolBar.Controls.Add(_cboStatusFilter);
+            _cboStatusFilter.SelectedIndexChanged += (_, _) => LoadMaintenanceOrders();
 
-            _btnRefresh = GridViewStyler.CreateActionButton("Actualizar", GridViewStyler.CorporatePrimaryBlue, 110, 28);
-            _btnRefresh.Click += (s, e) => LoadMaintenanceOrders();
-            pnlToolBar.Controls.Add(_btnRefresh);
+            _btnRefresh = UITheme.CreatePrimaryButton("Actualizar", 96, 30);
+            _btnRefresh.Margin = new Padding(0, 2, 6, 0);
+            _btnRefresh.Click += (_, _) => LoadMaintenanceOrders();
 
-            _btnExportCsv = GridViewStyler.CreateActionButton("Exportar CSV", GridViewStyler.CorporateDarkNavy, 120, 28);
-            _btnExportCsv.Click += (s, e) => GridViewStyler.ExportDataGridViewToCsv(_dgvMaintenanceOrders, "Ordenes_Mantenimiento.csv");
-            pnlToolBar.Controls.Add(_btnExportCsv);
+            _btnExportCsv = UITheme.CreateSecondaryButton("Exportar CSV", 112, 30);
+            _btnExportCsv.Margin = new Padding(0, 2, 12, 0);
+            _btnExportCsv.Click += (_, _) => GridViewStyler.ExportDataGridViewToCsv(_dgvMaintenanceOrders, "Ordenes_Mantenimiento.csv");
 
             _lblSelectedOrderSummary = new Label
             {
                 AutoSize = true,
-                Anchor = AnchorStyles.Left,
-                Margin = new Padding(15, 7, 4, 4),
-                Font = new Font("Segoe UI", 8.75f, FontStyle.Bold),
-                ForeColor = GridViewStyler.CorporatePrimaryBlue,
-                Text = "Mano de Obra: $0.00 | Refacciones: $0.00 | Total: $0.00 MXN"
+                Margin = new Padding(4, 7, 4, 0),
+                Font = UITheme.FontLabel,
+                ForeColor = UITheme.Primary,
+                Text = "Mano de obra: $0.00  ·  Refacciones: $0.00  ·  Total: $0.00 MXN"
             };
-            pnlToolBar.Controls.Add(_lblSelectedOrderSummary);
 
-            var splitDetail = new SplitContainer
+            pnlToolBar.Controls.AddRange(new Control[]
             {
-                Dock = DockStyle.Fill,
-                Orientation = Orientation.Vertical,
-                SplitterDistance = 680,
-                Padding = new Padding(0)
-            };
+                lblFilter, _cboStatusFilter, _btnRefresh, _btnExportCsv, _lblSelectedOrderSummary
+            });
+
+            var splitDetail = UITheme.CreateSplitContainer(
+                Orientation.Vertical,
+                initialDistance: 720,
+                panel1Ratio: 0.62,
+                backColor: UITheme.CardBg);
 
             _dgvMaintenanceOrders = new DataGridView { Dock = DockStyle.Fill };
             GridViewStyler.ApplyCorporateStyle(_dgvMaintenanceOrders, readOnly: true);
@@ -359,22 +343,35 @@ namespace MachineryRentalSystem.Forms.Operations
 
             var pnlMasterWrap = new Panel { Dock = DockStyle.Fill };
             pnlMasterWrap.Controls.Add(_dgvMaintenanceOrders);
-            pnlMasterWrap.Controls.Add(new Label { Dock = DockStyle.Top, Height = 20, Text = "Encabezados de Órdenes de Servicio (MaintenanceOrderHeaders):", Font = new Font("Segoe UI", 8.25f, FontStyle.Bold) });
+            pnlMasterWrap.Controls.Add(new Label { Dock = DockStyle.Top, Height = 22, Text = "Órdenes de servicio", Font = UITheme.FontLabel, ForeColor = UITheme.TextSecondary });
 
             var pnlDetailWrap = new Panel { Dock = DockStyle.Fill };
+            _lblDetailsHeader = new Label { Dock = DockStyle.Top, Height = 22, Text = "Refacciones y servicios de la orden", Font = UITheme.FontLabel, ForeColor = UITheme.Primary };
             pnlDetailWrap.Controls.Add(_dgvMaintenanceDetails);
-            pnlDetailWrap.Controls.Add(new Label { Dock = DockStyle.Top, Height = 20, Text = "Refacciones y Servicios de la Orden (MaintenanceOrderDetails):", Font = new Font("Segoe UI", 8.25f, FontStyle.Bold) });
+            pnlDetailWrap.Controls.Add(_lblDetailsHeader);
 
             splitDetail.Panel1.Controls.Add(pnlMasterWrap);
             splitDetail.Panel2.Controls.Add(pnlDetailWrap);
 
-            grpOrdersGrid.Controls.Add(splitDetail);
-            grpOrdersGrid.Controls.Add(pnlToolBar);
+            var footer = UITheme.CreateGridFooter(out _lblOrdersCount);
 
-            splitMain.Panel2.Controls.Add(grpOrdersGrid);
+            ordersBody.Controls.Add(splitDetail);
+            ordersBody.Controls.Add(footer);
+            ordersBody.Controls.Add(pnlToolBar);
 
-            Controls.Add(splitMain);
+            splitMain.Panel2.Controls.Add(ordersCard);
+            bodyWrap.Controls.Add(splitMain);
+
+            Controls.Add(bodyWrap);
+            if (readOnlyBanner != null) Controls.Add(readOnlyBanner);
             Controls.Add(headerPanel);
+        }
+
+        private void UpdatePartLinePreview()
+        {
+            if (_lblLinePreview == null) return;
+            decimal total = Math.Round(_nudQuantity.Value * _nudUnitCost.Value, 2);
+            _lblLinePreview.Text = $"Total partida: {MetricUnitFormatter.FormatCurrency(total)}";
         }
 
         private void GenerateNextFolio()
@@ -386,62 +383,61 @@ namespace MachineryRentalSystem.Forms.Operations
         {
             try
             {
-                // Unidades
                 var dtUnits = _machineryRepo.GetAvailableMachineryUnitsView();
                 _cboUnit.DisplayMember = "UnitInternalCode";
                 _cboUnit.ValueMember = "UnitId";
                 _cboUnit.DataSource = dtUnits;
 
-                // Tipos de Mantenimiento
                 var dtTypes = _catalogRepo.GetMaintenanceTypes(onlyActive: true);
                 _cboMaintenanceType.DisplayMember = "TypeName";
                 _cboMaintenanceType.ValueMember = "MaintenanceTypeId";
                 _cboMaintenanceType.DataSource = dtTypes;
 
-                // Técnicos
                 var dtTechs = _employeeRepo.GetEmployees();
                 _cboTechnician.DisplayMember = "FullName";
                 _cboTechnician.ValueMember = "EmployeeId";
                 _cboTechnician.DataSource = dtTechs;
 
                 if (SessionContext.CurrentEmployeeId > 0)
-                {
                     _cboTechnician.SelectedValue = SessionContext.CurrentEmployeeId;
-                }
 
-                // Proveedores
+                // Proveedor opcional: agregar opción de Taller Interno
                 var dtSuppliers = _supplierRepo.GetSuppliers(onlyActive: true);
+                var internalRow = dtSuppliers.NewRow();
+                internalRow["SupplierId"] = 0;
+                internalRow["CompanyName"] = "Taller interno (sin proveedor externo)";
+                dtSuppliers.Rows.InsertAt(internalRow, 0);
+
                 _cboSupplier.DisplayMember = "CompanyName";
                 _cboSupplier.ValueMember = "SupplierId";
                 _cboSupplier.DataSource = dtSuppliers;
+                _cboSupplier.SelectedIndex = 0;
             }
             catch (Exception ex)
             {
-                ErrorHandler.HandleException(ex, "Carga de Catálogos de Mantenimiento");
+                ErrorHandler.HandleException(ex, "Carga de Catálogos de Taller");
             }
         }
 
         private void OnUnitChanged(object? sender, EventArgs e)
         {
-            if (_cboUnit.SelectedItem is DataRowView rowView)
+            if (_cboUnit.SelectedItem is DataRowView rowView &&
+                rowView.Row.Table.Columns.Contains("CurrentHourMeter") &&
+                rowView["CurrentHourMeter"] != DBNull.Value)
             {
-                if (rowView.Row.Table.Columns.Contains("CurrentHourMeter") && rowView["CurrentHourMeter"] != DBNull.Value)
-                {
-                    decimal currentHour = Convert.ToDecimal(rowView["CurrentHourMeter"]);
-                    _nudHourMeterAtEntry.Value = Math.Max(_nudHourMeterAtEntry.Minimum, currentHour);
-                    _nudHourMeterAtExit.Value = Math.Max(_nudHourMeterAtExit.Minimum, currentHour);
-                }
+                decimal currentHour = Convert.ToDecimal(rowView["CurrentHourMeter"]);
+                _nudHourMeterAtEntry.Value = Math.Max(_nudHourMeterAtEntry.Minimum, currentHour);
+                _nudHourMeterAtExit.Value = Math.Max(_nudHourMeterAtExit.Minimum, currentHour);
             }
         }
 
         private void OnMaintenanceTypeChanged(object? sender, EventArgs e)
         {
-            if (_cboMaintenanceType.SelectedItem is DataRowView rowView)
+            if (_cboMaintenanceType.SelectedItem is DataRowView rowView &&
+                rowView.Row.Table.Columns.Contains("BaseLaborCost") &&
+                rowView["BaseLaborCost"] != DBNull.Value)
             {
-                if (rowView.Row.Table.Columns.Contains("BaseLaborCost") && rowView["BaseLaborCost"] != DBNull.Value)
-                {
-                    _nudLaborCost.Value = Convert.ToDecimal(rowView["BaseLaborCost"]);
-                }
+                _nudLaborCost.Value = Convert.ToDecimal(rowView["BaseLaborCost"]);
             }
         }
 
@@ -451,37 +447,36 @@ namespace MachineryRentalSystem.Forms.Operations
             {
                 if (!PermissionGuardService.CanManageMaintenanceAndPurchases())
                 {
-                    ErrorHandler.ShowWarning("El rol actual del usuario no cuenta con privilegios para crear órdenes de mantenimiento.");
+                    ErrorHandler.ShowWarning("Tu perfil actual no cuenta con permisos para crear órdenes de mantenimiento.", "Permiso Restringido");
                     return;
                 }
 
                 if (string.IsNullOrWhiteSpace(_txtOrderFolio.Text))
                 {
-                    ErrorHandler.ShowWarning("Debe especificar un folio de orden de mantenimiento.");
+                    ErrorHandler.ShowWarning("Ingresa un folio para la orden.");
                     return;
                 }
 
                 if (_cboUnit.SelectedValue == null)
                 {
-                    ErrorHandler.ShowWarning("Debe seleccionar una unidad de maquinaria para el mantenimiento.");
+                    ErrorHandler.ShowWarning("Selecciona una unidad de maquinaria.");
                     return;
                 }
 
                 if (_cboMaintenanceType.SelectedValue == null)
                 {
-                    ErrorHandler.ShowWarning("Debe seleccionar el tipo de mantenimiento a ejecutar.");
+                    ErrorHandler.ShowWarning("Selecciona el tipo de mantenimiento.");
                     return;
                 }
 
                 int unitId = Convert.ToInt32(_cboUnit.SelectedValue);
                 int maintTypeId = Convert.ToInt32(_cboMaintenanceType.SelectedValue);
                 int techId = _cboTechnician.SelectedValue != null ? Convert.ToInt32(_cboTechnician.SelectedValue) : SessionContext.CurrentEmployeeId;
+                int? supplierId = _cboSupplier.SelectedValue != null && int.TryParse(_cboSupplier.SelectedValue.ToString(), out int sId) && sId > 0 ? sId : null;
 
-                int? supplierId = null;
-                if (_cboSupplier.SelectedValue != null && int.TryParse(_cboSupplier.SelectedValue.ToString(), out int sId) && sId > 0)
-                {
-                    supplierId = sId;
-                }
+                string diagnosis = string.IsNullOrWhiteSpace(_txtTechnicalDiagnosis.Text)
+                    ? "Servicio programado en taller"
+                    : _txtTechnicalDiagnosis.Text.Trim();
 
                 int newOrderId = _maintRepo.CreateMaintenanceOrder(
                     orderFolio: _txtOrderFolio.Text.Trim(),
@@ -492,19 +487,20 @@ namespace MachineryRentalSystem.Forms.Operations
                     scheduledCompletionDate: _dtpScheduledCompletion.Value.Date,
                     hourMeterAtEntry: _nudHourMeterAtEntry.Value,
                     laborCost: _nudLaborCost.Value,
-                    technicalDiagnosis: _txtTechnicalDiagnosis.Text.Trim());
+                    technicalDiagnosis: diagnosis);
 
                 ErrorHandler.ShowInfo(
-                    $"Orden de mantenimiento creada exitosamente con ID #{newOrderId} y Folio '{_txtOrderFolio.Text.Trim()}'.\n" +
-                    "La unidad ha sido ingresada a taller y su estado actualizado a MAINT_PREV / MAINT_CORR.",
-                    "Orden Aperturada");
+                    $"Orden #{newOrderId} ({_txtOrderFolio.Text.Trim()}) creada correctamente.\nLa unidad ingresó a taller.",
+                    "Orden Abierta");
 
                 GenerateNextFolio();
+                _txtTechnicalDiagnosis.Clear();
+                LoadCatalogs();
                 LoadMaintenanceOrders();
             }
             catch (Exception ex)
             {
-                ErrorHandler.HandleException(ex, "Creación de Orden de Mantenimiento");
+                ErrorHandler.HandleException(ex, "Creación de Orden de Taller");
             }
         }
 
@@ -514,13 +510,13 @@ namespace MachineryRentalSystem.Forms.Operations
             {
                 if (!PermissionGuardService.CanManageMaintenanceAndPurchases())
                 {
-                    ErrorHandler.ShowWarning("El rol actual del usuario no cuenta con privilegios para modificar órdenes de mantenimiento.");
+                    ErrorHandler.ShowWarning("Tu perfil actual no cuenta con permisos para modificar órdenes.");
                     return;
                 }
 
-                if (_dgvMaintenanceOrders.CurrentRow == null || _dgvMaintenanceOrders.CurrentRow.DataBoundItem is not DataRowView orderRow)
+                if (_dgvMaintenanceOrders.CurrentRow?.DataBoundItem is not DataRowView orderRow)
                 {
-                    ErrorHandler.ShowWarning("Debe seleccionar primero una orden de mantenimiento de la grilla inferior.");
+                    ErrorHandler.ShowWarning("Selecciona primero una orden de mantenimiento en la tabla inferior.");
                     return;
                 }
 
@@ -530,18 +526,19 @@ namespace MachineryRentalSystem.Forms.Operations
                 if (string.Equals(status, "Completed", StringComparison.OrdinalIgnoreCase) ||
                     string.Equals(status, "Cancelled", StringComparison.OrdinalIgnoreCase))
                 {
-                    ErrorHandler.ShowWarning($"No es posible agregar refacciones a una orden en estado '{status}'.");
+                    ErrorHandler.ShowWarning($"No es posible agregar partidas a una orden en estado '{UITheme.TranslateStatus(status)}'.");
                     return;
                 }
 
                 if (string.IsNullOrWhiteSpace(_txtPartDescription.Text))
                 {
-                    ErrorHandler.ShowWarning("Debe especificar la descripción de la refacción, lubricante o tarea.");
+                    ErrorHandler.ShowWarning("Describe la refacción, lubricante o tarea a registrar.");
+                    _txtPartDescription.Focus();
                     return;
                 }
 
-                string itemType = _cboItemType.SelectedItem?.ToString() ?? "SparePart";
-                string metricUnit = _cboMetricUnitCode.SelectedItem?.ToString() ?? "PZA";
+                string itemType = UITheme.GetSelectedComboValue(_cboItemType, "SparePart");
+                string metricUnit = UITheme.GetSelectedComboValue(_cboMetricUnitCode, "PZA");
 
                 int detailId = _maintRepo.AddMaintenanceOrderDetail(
                     maintenanceOrderId: orderId,
@@ -551,16 +548,15 @@ namespace MachineryRentalSystem.Forms.Operations
                     metricUnitCode: metricUnit,
                     unitCost: _nudUnitCost.Value);
 
-                ErrorHandler.ShowInfo(
-                    $"Partida agregada exitosamente con ID #{detailId}.\nTotales de la orden #{orderId} recalculados.",
-                    "Detalle Agregado");
+                ErrorHandler.ShowInfo($"Partida #{detailId} agregada correctamente. Los costos de la orden fueron recalculados.", "Partida Agregada");
 
+                _txtPartDescription.Clear();
                 LoadMaintenanceOrders();
                 LoadOrderDetails(orderId);
             }
             catch (Exception ex)
             {
-                ErrorHandler.HandleException(ex, "Adición de Partida a Orden de Mantenimiento");
+                ErrorHandler.HandleException(ex, "Agregar Partida de Taller");
             }
         }
 
@@ -570,13 +566,13 @@ namespace MachineryRentalSystem.Forms.Operations
             {
                 if (!PermissionGuardService.CanManageMaintenanceAndPurchases())
                 {
-                    ErrorHandler.ShowWarning("El rol actual del usuario no cuenta con privilegios para concluir mantenimientos.");
+                    ErrorHandler.ShowWarning("Tu perfil actual no cuenta con permisos para concluir órdenes.");
                     return;
                 }
 
-                if (_dgvMaintenanceOrders.CurrentRow == null || _dgvMaintenanceOrders.CurrentRow.DataBoundItem is not DataRowView orderRow)
+                if (_dgvMaintenanceOrders.CurrentRow?.DataBoundItem is not DataRowView orderRow)
                 {
-                    ErrorHandler.ShowWarning("Debe seleccionar la orden de mantenimiento a concluir en la grilla inferior.");
+                    ErrorHandler.ShowWarning("Selecciona la orden de mantenimiento que deseas concluir.");
                     return;
                 }
 
@@ -585,7 +581,7 @@ namespace MachineryRentalSystem.Forms.Operations
 
                 if (string.Equals(status, "Completed", StringComparison.OrdinalIgnoreCase))
                 {
-                    ErrorHandler.ShowWarning("La orden seleccionada ya se encuentra concluida.");
+                    ErrorHandler.ShowWarning("La orden seleccionada ya está completada.");
                     return;
                 }
 
@@ -596,9 +592,10 @@ namespace MachineryRentalSystem.Forms.Operations
                     return;
                 }
 
+                string folio = orderRow["OrderFolio"]?.ToString() ?? $"#{orderId}";
                 if (!ErrorHandler.ConfirmAction(
-                    $"¿Confirma concluir la orden #{orderId} y liberar la unidad {orderRow["UnitInternalCode"]} a estado AVAILABLE con horómetro {_nudHourMeterAtExit.Value:N2} h?",
-                    "Confirmar Conclusión de Mantenimiento"))
+                    $"¿Concluir la orden {folio} y liberar la unidad {orderRow["UnitInternalCode"]} a Disponible en Patio con horómetro {_nudHourMeterAtExit.Value:N1} h?",
+                    "Concluir Mantenimiento"))
                 {
                     return;
                 }
@@ -606,16 +603,16 @@ namespace MachineryRentalSystem.Forms.Operations
                 _maintRepo.CompleteMaintenanceOrder(orderId, _nudHourMeterAtExit.Value);
 
                 ErrorHandler.ShowInfo(
-                    $"Orden de mantenimiento #{orderId} concluida exitosamente.\n" +
-                    $"La unidad {orderRow["UnitInternalCode"]} ha sido liberada a patio (AVAILABLE) y su último servicio actualizado.",
+                    $"Orden {folio} concluida correctamente.\nLa unidad {orderRow["UnitInternalCode"]} volvió a estar Disponible en Patio.",
                     "Mantenimiento Concluido");
 
+                LoadCatalogs();
                 LoadMaintenanceOrders();
                 LoadOrderDetails(orderId);
             }
             catch (Exception ex)
             {
-                ErrorHandler.HandleException(ex, "Conclusión de Orden de Mantenimiento");
+                ErrorHandler.HandleException(ex, "Concluir Orden de Taller");
             }
         }
 
@@ -623,92 +620,82 @@ namespace MachineryRentalSystem.Forms.Operations
         {
             try
             {
-                string? statusFilter = _cboStatusFilter.SelectedItem?.ToString();
+                string? statusFilter = UITheme.GetSelectedComboValue(_cboStatusFilter, "Todos");
                 int? branchId = SessionContext.CurrentBranchId > 0 ? SessionContext.CurrentBranchId : null;
 
                 var dt = _maintRepo.GetMaintenanceOrders(branchId, statusFilter);
                 _dgvMaintenanceOrders.DataSource = dt;
 
-                if (_dgvMaintenanceOrders.Columns.Contains("MaintenanceOrderId"))
-                    _dgvMaintenanceOrders.Columns["MaintenanceOrderId"].HeaderText = "ID";
-                if (_dgvMaintenanceOrders.Columns.Contains("OrderFolio"))
-                    _dgvMaintenanceOrders.Columns["OrderFolio"].HeaderText = "Folio";
-                if (_dgvMaintenanceOrders.Columns.Contains("UnitInternalCode"))
-                    _dgvMaintenanceOrders.Columns["UnitInternalCode"].HeaderText = "Código Unidad";
-                if (_dgvMaintenanceOrders.Columns.Contains("ModelName"))
-                    _dgvMaintenanceOrders.Columns["ModelName"].HeaderText = "Modelo";
-                if (_dgvMaintenanceOrders.Columns.Contains("MaintenanceTypeName"))
-                    _dgvMaintenanceOrders.Columns["MaintenanceTypeName"].HeaderText = "Tipo Servicio";
-                if (_dgvMaintenanceOrders.Columns.Contains("TechnicianFullName"))
-                    _dgvMaintenanceOrders.Columns["TechnicianFullName"].HeaderText = "Técnico";
-                if (_dgvMaintenanceOrders.Columns.Contains("OpenedDate"))
-                    _dgvMaintenanceOrders.Columns["OpenedDate"].HeaderText = "Fecha Apertura";
-                if (_dgvMaintenanceOrders.Columns.Contains("OrderStatus"))
-                    _dgvMaintenanceOrders.Columns["OrderStatus"].HeaderText = "Estado";
-                if (_dgvMaintenanceOrders.Columns.Contains("HourMeterAtEntry"))
-                {
-                    _dgvMaintenanceOrders.Columns["HourMeterAtEntry"].HeaderText = "Horóm. Entrada";
-                    _dgvMaintenanceOrders.Columns["HourMeterAtEntry"].DefaultCellStyle.Format = "N2";
-                }
-                if (_dgvMaintenanceOrders.Columns.Contains("HourMeterAtExit"))
-                {
-                    _dgvMaintenanceOrders.Columns["HourMeterAtExit"].HeaderText = "Horóm. Salida";
-                    _dgvMaintenanceOrders.Columns["HourMeterAtExit"].DefaultCellStyle.Format = "N2";
-                }
-                if (_dgvMaintenanceOrders.Columns.Contains("LaborCost"))
-                {
-                    _dgvMaintenanceOrders.Columns["LaborCost"].HeaderText = "Mano de Obra";
-                    _dgvMaintenanceOrders.Columns["LaborCost"].DefaultCellStyle.Format = "C2";
-                }
-                if (_dgvMaintenanceOrders.Columns.Contains("PartsCost"))
-                {
-                    _dgvMaintenanceOrders.Columns["PartsCost"].HeaderText = "Refacciones";
-                    _dgvMaintenanceOrders.Columns["PartsCost"].DefaultCellStyle.Format = "C2";
-                }
-                if (_dgvMaintenanceOrders.Columns.Contains("TotalMaintenanceCost"))
-                {
-                    _dgvMaintenanceOrders.Columns["TotalMaintenanceCost"].HeaderText = "Costo Total";
-                    _dgvMaintenanceOrders.Columns["TotalMaintenanceCost"].DefaultCellStyle.Format = "C2";
-                }
+                GridViewStyler.HideColumns(
+                    _dgvMaintenanceOrders,
+                    "UnitId", "SerialNumber", "ModelCode", "MaintenanceTypeId", "MaintenanceTypeCode",
+                    "IsPreventive", "TechnicianEmployeeId", "SupplierId", "SupplierCompanyName",
+                    "OriginInspectionId", "ScheduledCompletionDate", "ActualCompletionDate",
+                    "TechnicalDiagnosis", "BranchId", "BranchName");
 
-                string[] hiddenCols = { "UnitId", "SerialNumber", "ModelCode", "MaintenanceTypeId", "MaintenanceTypeCode", "IsPreventive", "TechnicianEmployeeId", "SupplierId", "SupplierCompanyName", "OriginInspectionId", "ScheduledCompletionDate", "ActualCompletionDate", "TechnicalDiagnosis", "BranchId", "BranchName" };
-                foreach (var col in hiddenCols)
-                {
-                    if (_dgvMaintenanceOrders.Columns.Contains(col))
-                        _dgvMaintenanceOrders.Columns[col].Visible = false;
-                }
+                GridViewStyler.FormatColumn(_dgvMaintenanceOrders, "MaintenanceOrderId", "ID", fillWeight: 38f);
+                GridViewStyler.FormatColumn(_dgvMaintenanceOrders, "OrderFolio", "Folio", fillWeight: 98f);
+                GridViewStyler.FormatColumn(_dgvMaintenanceOrders, "UnitInternalCode", "Unidad", fillWeight: 72f);
+                GridViewStyler.FormatColumn(_dgvMaintenanceOrders, "ModelName", "Modelo", fillWeight: 130f);
+                GridViewStyler.FormatColumn(_dgvMaintenanceOrders, "MaintenanceTypeName", "Servicio", fillWeight: 120f);
+                GridViewStyler.FormatColumn(_dgvMaintenanceOrders, "TechnicianFullName", "Técnico", fillWeight: 105f);
+                GridViewStyler.FormatColumn(_dgvMaintenanceOrders, "OpenedDate", "Apertura", fillWeight: 78f);
+                GridViewStyler.FormatColumn(_dgvMaintenanceOrders, "OrderStatus", "Estado", fillWeight: 82f);
+                GridViewStyler.FormatColumn(_dgvMaintenanceOrders, "HourMeterAtEntry", "Entrada (h)", "N1", alignRight: true, fillWeight: 74f);
+                GridViewStyler.FormatColumn(_dgvMaintenanceOrders, "HourMeterAtExit", "Salida (h)", "N1", alignRight: true, fillWeight: 74f);
+                GridViewStyler.FormatColumn(_dgvMaintenanceOrders, "LaborCost", "Mano Obra", "C2", alignRight: true, fillWeight: 82f);
+                GridViewStyler.FormatColumn(_dgvMaintenanceOrders, "PartsCost", "Refacciones", "C2", alignRight: true, fillWeight: 82f);
+                GridViewStyler.FormatColumn(_dgvMaintenanceOrders, "TotalMaintenanceCost", "Total", "C2", alignRight: true, fillWeight: 88f);
+
+                UITheme.UpdateGridCount(_lblOrdersCount, dt.Rows.Count, "orden de mantenimiento", "órdenes de mantenimiento");
             }
             catch (Exception ex)
             {
-                ErrorHandler.HandleException(ex, "Carga de Órdenes de Mantenimiento");
+                ErrorHandler.HandleException(ex, "Carga de Órdenes de Taller");
             }
         }
 
         private void OnOrderSelectionChanged(object? sender, EventArgs e)
         {
-            if (_dgvMaintenanceOrders.CurrentRow != null && _dgvMaintenanceOrders.CurrentRow.DataBoundItem is DataRowView rowView)
+            if (_dgvMaintenanceOrders.CurrentRow?.DataBoundItem is DataRowView rowView)
             {
                 int orderId = Convert.ToInt32(rowView["MaintenanceOrderId"]);
+                string folio = rowView["OrderFolio"]?.ToString() ?? $"#{orderId}";
+                string unitCode = rowView["UnitInternalCode"]?.ToString() ?? string.Empty;
+                string status = rowView["OrderStatus"]?.ToString() ?? string.Empty;
+
                 LoadOrderDetails(orderId);
+                _lblDetailsHeader.Text = $"Refacciones y servicios de {folio}";
 
                 decimal labor = Convert.ToDecimal(rowView["LaborCost"]);
                 decimal parts = Convert.ToDecimal(rowView["PartsCost"]);
                 decimal total = Convert.ToDecimal(rowView["TotalMaintenanceCost"]);
 
-                _lblSelectedOrderSummary.Text = $"Mano de Obra: {MetricUnitFormatter.FormatCurrency(labor)} | Refacciones: {MetricUnitFormatter.FormatCurrency(parts)} | Total: {MetricUnitFormatter.FormatCurrency(total)}";
+                _lblSelectedOrderSummary.Text = $"Mano de obra: {MetricUnitFormatter.FormatCurrency(labor)}  ·  Refacciones: {MetricUnitFormatter.FormatCurrency(parts)}  ·  Total: {MetricUnitFormatter.FormatCurrency(total)}";
 
                 decimal entryHour = Convert.ToDecimal(rowView["HourMeterAtEntry"]);
                 _nudHourMeterAtExit.Value = Math.Max(_nudHourMeterAtExit.Minimum, entryHour);
 
-                string status = rowView["OrderStatus"]?.ToString() ?? string.Empty;
                 bool isClosed = string.Equals(status, "Completed", StringComparison.OrdinalIgnoreCase) || string.Equals(status, "Cancelled", StringComparison.OrdinalIgnoreCase);
-                _btnAddDetail.Enabled = !isClosed && PermissionGuardService.CanManageMaintenanceAndPurchases();
-                _btnCompleteOrder.Enabled = !isClosed && PermissionGuardService.CanManageMaintenanceAndPurchases();
+                bool canManage = PermissionGuardService.CanManageMaintenanceAndPurchases();
+                _btnAddDetail.Enabled = !isClosed && canManage;
+                _btnCompleteOrder.Enabled = !isClosed && canManage;
+
+                _lblSelectedOrderContext.Text = isClosed
+                    ? $"Orden {folio} ({unitCode}) — {UITheme.TranslateStatus(status)} (cerrada, sólo consulta)"
+                    : $"Gestionando orden {folio} ({unitCode}) — {UITheme.TranslateStatus(status)}";
+
+                _selectedOrderBanner.BackColor = isClosed ? UITheme.SubtleBg : UITheme.WarningTint;
+                _lblSelectedOrderContext.ForeColor = isClosed ? UITheme.TextSecondary : UITheme.Warning;
+                if (_selectedOrderBanner.Controls.Count > 1)
+                    _selectedOrderBanner.Controls[1].BackColor = isClosed ? UITheme.BorderStrong : UITheme.WarningAccent;
             }
             else
             {
                 _dgvMaintenanceDetails.DataSource = null;
-                _lblSelectedOrderSummary.Text = "Mano de Obra: $0.00 | Refacciones: $0.00 | Total: $0.00 MXN";
+                _lblDetailsHeader.Text = "Refacciones y servicios de la orden";
+                _lblSelectedOrderSummary.Text = "Mano de obra: $0.00  ·  Refacciones: $0.00  ·  Total: $0.00 MXN";
+                _lblSelectedOrderContext.Text = "Selecciona una orden en la tabla inferior para gestionarla.";
             }
         }
 
@@ -719,38 +706,19 @@ namespace MachineryRentalSystem.Forms.Operations
                 var dtDetails = _maintRepo.GetMaintenanceOrderDetails(orderId);
                 _dgvMaintenanceDetails.DataSource = dtDetails;
 
-                if (_dgvMaintenanceDetails.Columns.Contains("MaintenanceDetailId"))
-                    _dgvMaintenanceDetails.Columns["MaintenanceDetailId"].HeaderText = "Partida #";
-                if (_dgvMaintenanceDetails.Columns.Contains("TaskOrPartDescription"))
-                    _dgvMaintenanceDetails.Columns["TaskOrPartDescription"].HeaderText = "Descripción";
-                if (_dgvMaintenanceDetails.Columns.Contains("ItemType"))
-                    _dgvMaintenanceDetails.Columns["ItemType"].HeaderText = "Tipo";
-                if (_dgvMaintenanceDetails.Columns.Contains("Quantity"))
-                {
-                    _dgvMaintenanceDetails.Columns["Quantity"].HeaderText = "Cantidad";
-                    _dgvMaintenanceDetails.Columns["Quantity"].DefaultCellStyle.Format = "N2";
-                }
-                if (_dgvMaintenanceDetails.Columns.Contains("MetricUnitCode"))
-                    _dgvMaintenanceDetails.Columns["MetricUnitCode"].HeaderText = "U. Métrica";
-                if (_dgvMaintenanceDetails.Columns.Contains("UnitCost"))
-                {
-                    _dgvMaintenanceDetails.Columns["UnitCost"].HeaderText = "Costo Unit.";
-                    _dgvMaintenanceDetails.Columns["UnitCost"].DefaultCellStyle.Format = "C2";
-                }
-                if (_dgvMaintenanceDetails.Columns.Contains("LineTotalCost"))
-                {
-                    _dgvMaintenanceDetails.Columns["LineTotalCost"].HeaderText = "Total Línea";
-                    _dgvMaintenanceDetails.Columns["LineTotalCost"].DefaultCellStyle.Format = "C2";
-                }
-                if (_dgvMaintenanceDetails.Columns.Contains("IsCompleted"))
-                    _dgvMaintenanceDetails.Columns["IsCompleted"].HeaderText = "Completado";
-
-                if (_dgvMaintenanceDetails.Columns.Contains("MaintenanceOrderId"))
-                    _dgvMaintenanceDetails.Columns["MaintenanceOrderId"].Visible = false;
+                GridViewStyler.HideColumns(_dgvMaintenanceDetails, "MaintenanceOrderId");
+                GridViewStyler.FormatColumn(_dgvMaintenanceDetails, "MaintenanceDetailId", "#", fillWeight: 40f);
+                GridViewStyler.FormatColumn(_dgvMaintenanceDetails, "TaskOrPartDescription", "Concepto", fillWeight: 155f);
+                GridViewStyler.FormatColumn(_dgvMaintenanceDetails, "ItemType", "Tipo", fillWeight: 92f);
+                GridViewStyler.FormatColumn(_dgvMaintenanceDetails, "Quantity", "Cant.", "N2", alignRight: true, fillWeight: 62f);
+                GridViewStyler.FormatColumn(_dgvMaintenanceDetails, "MetricUnitCode", "Unidad", fillWeight: 56f);
+                GridViewStyler.FormatColumn(_dgvMaintenanceDetails, "UnitCost", "Costo Unit.", "C2", alignRight: true, fillWeight: 85f);
+                GridViewStyler.FormatColumn(_dgvMaintenanceDetails, "LineTotalCost", "Total", "C2", alignRight: true, fillWeight: 88f);
+                GridViewStyler.FormatColumn(_dgvMaintenanceDetails, "IsCompleted", "Listo", fillWeight: 52f);
             }
             catch (Exception ex)
             {
-                ErrorHandler.HandleException(ex, "Carga de Detalles de Orden");
+                ErrorHandler.HandleException(ex, "Carga de Partidas de Taller");
             }
         }
 

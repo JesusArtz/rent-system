@@ -8,12 +8,13 @@ using MachineryRentalSystem.Utils.Helpers;
 namespace MachineryRentalSystem.Forms.Administration
 {
     /// <summary>
-    /// Visor de auditoría inmutable del sistema (dbo.AuditLogs)
-    /// y trazabilidad de transiciones de estado de maquinaria (dbo.UnitStatusHistory).
+    /// Visor de bitácora inmutable de auditoría y trazabilidad histórica de cambios de estado de la flota.
     /// </summary>
     public sealed class FrmAuditLogViewer : Form
     {
         private readonly AdminAuditRepository _auditRepo;
+        private readonly MachineryRepository _machineryRepo;
+        private readonly ToolTip _toolTip = new();
 
         // Pestaña 1: Bitácora de Auditoría
         private ComboBox _cboTargetTable = null!;
@@ -23,233 +24,325 @@ namespace MachineryRentalSystem.Forms.Administration
         private Button _btnSearchAudit = null!;
         private Button _btnExportAuditCsv = null!;
         private DataGridView _dgvAuditLogs = null!;
+        private Label _lblAuditCount = null!;
         private TextBox _txtOldValues = null!;
         private TextBox _txtNewValues = null!;
 
-        // Pestaña 2: Historial de Estados
-        private NumericUpDown _nudUnitId = null!;
+        // Pestaña 2: Historial de Estados de Flota
+        private ComboBox _cboUnitSelector = null!;
         private DateTimePicker _dtpStatusStart = null!;
         private DateTimePicker _dtpStatusEnd = null!;
         private Button _btnSearchStatus = null!;
         private Button _btnExportStatusCsv = null!;
         private DataGridView _dgvStatusHistory = null!;
+        private Label _lblStatusCount = null!;
 
-        public FrmAuditLogViewer(AdminAuditRepository? auditRepo = null)
+        public FrmAuditLogViewer(AdminAuditRepository? auditRepo = null, MachineryRepository? machineryRepo = null)
         {
             _auditRepo = auditRepo ?? new AdminAuditRepository();
+            _machineryRepo = machineryRepo ?? new MachineryRepository();
             InitializeComponent();
+            LoadUnitsFilter();
             LoadAuditLogs();
             LoadStatusHistory();
         }
 
         private void InitializeComponent()
         {
-            Text = "Bitácora de Auditoría Inmutable e Historial de Estados — MachineryRentalDB";
-            Size = new Size(1150, 720);
-            MinimumSize = new Size(950, 600);
-            StartPosition = FormStartPosition.CenterParent;
-            Font = new Font("Segoe UI", 9.25f, FontStyle.Regular);
-            BackColor = GridViewStyler.CorporateSurfaceLight;
+            UITheme.ConfigureModuleForm(
+                this,
+                "Bitácora de Auditoría y Trazabilidad",
+                new Size(1240, 760),
+                new Size(980, 620));
 
-            // Encabezado
-            var headerPanel = new Panel
+            var headerPanel = UITheme.CreateModuleHeader(
+                "Bitácora de Auditoría y Trazabilidad de Flota",
+                "Registro inalterable de operaciones críticas (cancelaciones, ajustes de tarifa y cambios) e historial de horómetros.",
+                badgeText: "Registro Inmutable",
+                badgeBackColor: UITheme.DangerTint,
+                badgeForeColor: UITheme.Danger);
+
+            var bodyWrap = new Panel
             {
-                Dock = DockStyle.Top,
-                Height = 60,
-                BackColor = GridViewStyler.CorporateDarkNavy,
-                Padding = new Padding(20, 10, 20, 10)
+                Dock = DockStyle.Fill,
+                Padding = new Padding(16, 10, 16, 14),
+                BackColor = UITheme.CanvasBg
             };
 
-            var lblTitle = new Label
-            {
-                Text = "Módulo de Auditoría Inmutable y Trazabilidad de Inventario",
-                ForeColor = Color.White,
-                Font = new Font("Segoe UI", 13.5f, FontStyle.Bold),
-                AutoSize = true,
-                Location = new Point(16, 8)
-            };
-
-            var lblSubtitle = new Label
-            {
-                Text = "Registro inalterable de operaciones críticas DDL/DML, cancelaciones, ajustes de tarifa y evolución de horómetros",
-                ForeColor = Color.FromArgb(200, 215, 235),
-                Font = new Font("Segoe UI", 8.75f, FontStyle.Regular),
-                AutoSize = true,
-                Location = new Point(18, 33)
-            };
-
-            headerPanel.Controls.Add(lblTitle);
-            headerPanel.Controls.Add(lblSubtitle);
-
-            // TabControl
             var tabControl = new TabControl
             {
                 Dock = DockStyle.Fill,
-                Padding = new Point(12, 6),
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold)
+                Padding = new Point(14, 6),
+                Font = UITheme.FontCardTitle
             };
 
-            // Pestaña 1: AuditLogs
-            var tabAudit = new TabPage("Bitácora de Auditoría Inmutable (dbo.AuditLogs)")
-            {
-                BackColor = GridViewStyler.CorporateSurfaceLight,
-                Padding = new Padding(10)
-            };
+            var tabAudit = new TabPage("Bitácora de Auditoría") { BackColor = UITheme.CanvasBg, Padding = new Padding(8) };
             BuildAuditTab(tabAudit);
 
-            // Pestaña 2: UnitStatusHistory
-            var tabStatus = new TabPage("Historial de Estados y Horómetro (dbo.UnitStatusHistory)")
-            {
-                BackColor = GridViewStyler.CorporateSurfaceLight,
-                Padding = new Padding(10)
-            };
+            var tabStatus = new TabPage("Historial de Estados de Flota") { BackColor = UITheme.CanvasBg, Padding = new Padding(8) };
             BuildStatusHistoryTab(tabStatus);
 
             tabControl.TabPages.Add(tabAudit);
             tabControl.TabPages.Add(tabStatus);
 
-            var mainContainer = new Panel { Dock = DockStyle.Fill, Padding = new Padding(12) };
-            mainContainer.Controls.Add(tabControl);
+            bodyWrap.Controls.Add(tabControl);
 
-            Controls.Add(mainContainer);
+            Controls.Add(bodyWrap);
             Controls.Add(headerPanel);
         }
 
         private void BuildAuditTab(TabPage page)
         {
-            var filterPanel = new GroupBox
-            {
-                Text = "Filtros de Auditoría",
-                Dock = DockStyle.Top,
-                Height = 75,
-                Font = new Font("Segoe UI", 9.25f, FontStyle.Bold),
-                Padding = new Padding(8, 4, 8, 4)
-            };
+            var filterCard = UITheme.CreateCard("Filtros de Auditoría", out var filterBody, bodyPadding: new Padding(12, 8, 12, 8));
+            filterCard.Dock = DockStyle.Top;
+            filterCard.Height = 104;
 
-            var flow = new FlowLayoutPanel
+            var filterLayout = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
-                FlowDirection = FlowDirection.LeftToRight,
-                WrapContents = false,
-                AutoScroll = true
+                ColumnCount = 5,
+                RowCount = 1,
+                BackColor = Color.Transparent
             };
+            filterLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 26f));
+            filterLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 22f));
+            filterLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 126f));
+            filterLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 126f));
+            filterLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 232f));
 
-            flow.Controls.Add(new Label { Text = "Tabla:", AutoSize = true, Margin = new Padding(4, 8, 2, 0), Font = new Font("Segoe UI", 8.75f) });
-            _cboTargetTable = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 150, Margin = new Padding(2, 5, 8, 0) };
-            _cboTargetTable.Items.AddRange(new object[] { "Todas", "MachineryModels", "Customers", "MachineryUnits", "RentalContractHeaders" });
+            _cboTargetTable = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
+            _cboTargetTable.Items.AddRange(new object[]
+            {
+                new ComboOption("Todas", "Todos los módulos"),
+                new ComboOption("MachineryModels", "Modelos de Maquinaria"),
+                new ComboOption("Customers", "Clientes"),
+                new ComboOption("MachineryUnits", "Unidades de Flota"),
+                new ComboOption("RentalContractHeaders", "Contratos de Renta")
+            });
             _cboTargetTable.SelectedIndex = 0;
-            flow.Controls.Add(_cboTargetTable);
 
-            flow.Controls.Add(new Label { Text = "Operación:", AutoSize = true, Margin = new Padding(4, 8, 2, 0), Font = new Font("Segoe UI", 8.75f) });
-            _cboOperationType = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 130, Margin = new Padding(2, 5, 8, 0) };
-            _cboOperationType.Items.AddRange(new object[] { "Todas", "INSERT", "UPDATE", "DELETE", "ADJUSTMENT", "CANCELLATION" });
+            _cboOperationType = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
+            _cboOperationType.Items.AddRange(new object[]
+            {
+                new ComboOption("Todas", "Todas las acciones"),
+                new ComboOption("INSERT", "Alta"),
+                new ComboOption("UPDATE", "Actualización"),
+                new ComboOption("DELETE", "Eliminación"),
+                new ComboOption("ADJUSTMENT", "Ajuste / Baja"),
+                new ComboOption("CANCELLATION", "Cancelación")
+            });
             _cboOperationType.SelectedIndex = 0;
-            flow.Controls.Add(_cboOperationType);
 
-            flow.Controls.Add(new Label { Text = "Desde:", AutoSize = true, Margin = new Padding(4, 8, 2, 0), Font = new Font("Segoe UI", 8.75f) });
-            _dtpAuditStart = new DateTimePicker { Format = DateTimePickerFormat.Short, Value = DateTime.Today.AddDays(-60), Width = 100, Margin = new Padding(2, 5, 8, 0) };
-            flow.Controls.Add(_dtpAuditStart);
+            _dtpAuditStart = new DateTimePicker { Format = DateTimePickerFormat.Short, Value = DateTime.Today.AddDays(-60) };
+            _dtpAuditEnd = new DateTimePicker { Format = DateTimePickerFormat.Short, Value = DateTime.Today.AddDays(1) };
 
-            flow.Controls.Add(new Label { Text = "Hasta:", AutoSize = true, Margin = new Padding(4, 8, 2, 0), Font = new Font("Segoe UI", 8.75f) });
-            _dtpAuditEnd = new DateTimePicker { Format = DateTimePickerFormat.Short, Value = DateTime.Today.AddDays(1), Width = 100, Margin = new Padding(2, 5, 8, 0) };
-            flow.Controls.Add(_dtpAuditEnd);
-
-            _btnSearchAudit = GridViewStyler.CreateActionButton("Consultar Bitácora", GridViewStyler.CorporatePrimaryBlue, 150, 28);
-            _btnSearchAudit.Click += (s, e) => LoadAuditLogs();
-            flow.Controls.Add(_btnSearchAudit);
-
-            _btnExportAuditCsv = GridViewStyler.CreateActionButton("Exportar CSV", GridViewStyler.CorporateSuccessGreen, 120, 28);
-            _btnExportAuditCsv.Click += (s, e) => GridViewStyler.ExportDataGridViewToCsv(_dgvAuditLogs, "Bitacora_Auditoria.csv");
-            flow.Controls.Add(_btnExportAuditCsv);
-
-            filterPanel.Controls.Add(flow);
-
-            // Split para Grilla (Arriba) y Detalles JSON/Texto (Abajo)
-            var split = new SplitContainer
+            var btnFlow = new FlowLayoutPanel
             {
                 Dock = DockStyle.Fill,
-                Orientation = Orientation.Horizontal,
-                SplitterDistance = 330,
-                FixedPanel = FixedPanel.Panel2
+                FlowDirection = FlowDirection.RightToLeft,
+                WrapContents = false,
+                Padding = new Padding(0, 16, 0, 0)
             };
 
+            _btnExportAuditCsv = UITheme.CreateSecondaryButton("Exportar CSV", 110, 30);
+            _btnExportAuditCsv.Margin = new Padding(6, 0, 0, 0);
+            _btnExportAuditCsv.Click += (_, _) => GridViewStyler.ExportDataGridViewToCsv(_dgvAuditLogs, "Bitacora_Auditoria.csv");
+
+            _btnSearchAudit = UITheme.CreatePrimaryButton("Consultar", 104, 30);
+            _btnSearchAudit.Margin = new Padding(0);
+            _btnSearchAudit.Click += (_, _) => LoadAuditLogs();
+
+            btnFlow.Controls.Add(_btnExportAuditCsv);
+            btnFlow.Controls.Add(_btnSearchAudit);
+
+            filterLayout.Controls.Add(UITheme.CreateStackedField("Módulo afectado", _cboTargetTable), 0, 0);
+            filterLayout.Controls.Add(UITheme.CreateStackedField("Tipo de acción", _cboOperationType), 1, 0);
+            filterLayout.Controls.Add(UITheme.CreateStackedField("Desde", _dtpAuditStart), 2, 0);
+            filterLayout.Controls.Add(UITheme.CreateStackedField("Hasta", _dtpAuditEnd), 3, 0);
+            filterLayout.Controls.Add(btnFlow, 4, 0);
+
+            filterBody.Controls.Add(filterLayout);
+
+            var spacer = new Panel { Dock = DockStyle.Top, Height = 10, BackColor = UITheme.CanvasBg };
+
+            var split = UITheme.CreateSplitContainer(
+                Orientation.Horizontal,
+                initialDistance: 360,
+                fixedPanel: FixedPanel.Panel2,
+                fixedPanel2Size: 210);
+
+            var gridCard = UITheme.CreateCard("Eventos Registrados", out var gridBody, bodyPadding: new Padding(12, 8, 12, 0));
             _dgvAuditLogs = new DataGridView { Dock = DockStyle.Fill };
             GridViewStyler.ApplyCorporateStyle(_dgvAuditLogs, readOnly: true);
             _dgvAuditLogs.SelectionChanged += DgvAuditLogs_SelectionChanged;
-            split.Panel1.Controls.Add(_dgvAuditLogs);
+            var footer = UITheme.CreateGridFooter(out _lblAuditCount);
 
-            // Panel inferior con Valores Anteriores y Valores Nuevos
+            gridBody.Controls.Add(_dgvAuditLogs);
+            gridBody.Controls.Add(footer);
+            split.Panel1.Controls.Add(gridCard);
+
+            // Panel comparativo Antes vs Después
+            var diffCard = UITheme.CreateCard(
+                "Comparativo del Cambio Seleccionado (Antes vs Después)",
+                out var diffBody,
+                bodyPadding: new Padding(12, 8, 12, 10));
+
             var detailsTable = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
                 ColumnCount = 2,
                 RowCount = 2,
-                Padding = new Padding(4)
+                BackColor = Color.Transparent
             };
             detailsTable.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
             detailsTable.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+            detailsTable.RowStyles.Add(new RowStyle(SizeType.Absolute, 24f));
+            detailsTable.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
-            detailsTable.Controls.Add(new Label { Text = "Valores Anteriores (OldValues):", AutoSize = true, Font = new Font("Segoe UI", 8.5f, FontStyle.Bold) }, 0, 0);
-            detailsTable.Controls.Add(new Label { Text = "Valores Nuevos (NewValues):", AutoSize = true, Font = new Font("Segoe UI", 8.5f, FontStyle.Bold) }, 1, 0);
+            var oldHeader = new Label { Text = "Valor Anterior", Dock = DockStyle.Fill, Font = UITheme.FontLabel, ForeColor = UITheme.TextSecondary };
+            var newHeader = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, WrapContents = false };
+            var lblNewTitle = new Label { Text = "Valor Nuevo / Dictamen", AutoSize = true, Font = UITheme.FontLabel, ForeColor = UITheme.Primary, Margin = new Padding(0, 2, 12, 0) };
+            var btnCopy = UITheme.CreateSecondaryButton("Copiar detalle", 104, 22, _toolTip, "Copiar valores anterior y nuevo al portapapeles");
+            btnCopy.Font = new Font("Segoe UI", 7.75f, FontStyle.Bold);
+            btnCopy.Margin = new Padding(0);
+            btnCopy.Click += (_, _) =>
+            {
+                Clipboard.SetText($"ANTERIOR:\n{_txtOldValues.Text}\n\nNUEVO:\n{_txtNewValues.Text}");
+                ErrorHandler.ShowInfo("Detalle copiado al portapapeles.", "Copiado");
+            };
+            newHeader.Controls.Add(lblNewTitle);
+            newHeader.Controls.Add(btnCopy);
 
-            _txtOldValues = new TextBox { Multiline = true, ReadOnly = true, Dock = DockStyle.Fill, ScrollBars = ScrollBars.Vertical, BackColor = Color.White };
-            _txtNewValues = new TextBox { Multiline = true, ReadOnly = true, Dock = DockStyle.Fill, ScrollBars = ScrollBars.Vertical, BackColor = Color.White };
+            _txtOldValues = new TextBox
+            {
+                Multiline = true,
+                ReadOnly = true,
+                Dock = DockStyle.Fill,
+                ScrollBars = ScrollBars.Vertical,
+                BackColor = UITheme.SubtleBg,
+                Font = new Font("Consolas", 9f),
+                Margin = new Padding(0, 2, 6, 0)
+            };
+            _txtNewValues = new TextBox
+            {
+                Multiline = true,
+                ReadOnly = true,
+                Dock = DockStyle.Fill,
+                ScrollBars = ScrollBars.Vertical,
+                BackColor = Color.White,
+                Font = new Font("Consolas", 9f),
+                Margin = new Padding(6, 2, 0, 0)
+            };
 
+            detailsTable.Controls.Add(oldHeader, 0, 0);
+            detailsTable.Controls.Add(newHeader, 1, 0);
             detailsTable.Controls.Add(_txtOldValues, 0, 1);
             detailsTable.Controls.Add(_txtNewValues, 1, 1);
 
-            split.Panel2.Controls.Add(detailsTable);
+            diffBody.Controls.Add(detailsTable);
+            split.Panel2.Controls.Add(diffCard);
 
             page.Controls.Add(split);
-            page.Controls.Add(filterPanel);
+            page.Controls.Add(spacer);
+            page.Controls.Add(filterCard);
         }
 
         private void BuildStatusHistoryTab(TabPage page)
         {
-            var filterPanel = new GroupBox
-            {
-                Text = "Filtros de Historial de Estados",
-                Dock = DockStyle.Top,
-                Height = 75,
-                Font = new Font("Segoe UI", 9.25f, FontStyle.Bold),
-                Padding = new Padding(8, 4, 8, 4)
-            };
+            var filterCard = UITheme.CreateCard("Filtros de Historial de Flota", out var filterBody, bodyPadding: new Padding(12, 8, 12, 8));
+            filterCard.Dock = DockStyle.Top;
+            filterCard.Height = 104;
 
-            var flow = new FlowLayoutPanel
+            var filterLayout = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
-                FlowDirection = FlowDirection.LeftToRight,
+                ColumnCount = 4,
+                RowCount = 1,
+                BackColor = Color.Transparent
+            };
+            filterLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            filterLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 130f));
+            filterLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 130f));
+            filterLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 232f));
+
+            _cboUnitSelector = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
+            _dtpStatusStart = new DateTimePicker { Format = DateTimePickerFormat.Short, Value = DateTime.Today.AddDays(-60) };
+            _dtpStatusEnd = new DateTimePicker { Format = DateTimePickerFormat.Short, Value = DateTime.Today.AddDays(1) };
+
+            var btnFlow = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                FlowDirection = FlowDirection.RightToLeft,
                 WrapContents = false,
-                AutoScroll = true
+                Padding = new Padding(0, 16, 0, 0)
             };
 
-            flow.Controls.Add(new Label { Text = "ID Unidad (0 = Todas):", AutoSize = true, Margin = new Padding(4, 8, 2, 0), Font = new Font("Segoe UI", 8.75f) });
-            _nudUnitId = new NumericUpDown { Minimum = 0m, Maximum = 999999m, Value = 0m, Width = 80, Margin = new Padding(2, 5, 8, 0) };
-            flow.Controls.Add(_nudUnitId);
+            _btnExportStatusCsv = UITheme.CreateSecondaryButton("Exportar CSV", 110, 30);
+            _btnExportStatusCsv.Margin = new Padding(6, 0, 0, 0);
+            _btnExportStatusCsv.Click += (_, _) => GridViewStyler.ExportDataGridViewToCsv(_dgvStatusHistory, "Historial_Estados_Unidades.csv");
 
-            flow.Controls.Add(new Label { Text = "Desde:", AutoSize = true, Margin = new Padding(4, 8, 2, 0), Font = new Font("Segoe UI", 8.75f) });
-            _dtpStatusStart = new DateTimePicker { Format = DateTimePickerFormat.Short, Value = DateTime.Today.AddDays(-60), Width = 100, Margin = new Padding(2, 5, 8, 0) };
-            flow.Controls.Add(_dtpStatusStart);
+            _btnSearchStatus = UITheme.CreatePrimaryButton("Consultar", 104, 30);
+            _btnSearchStatus.Margin = new Padding(0);
+            _btnSearchStatus.Click += (_, _) => LoadStatusHistory();
 
-            flow.Controls.Add(new Label { Text = "Hasta:", AutoSize = true, Margin = new Padding(4, 8, 2, 0), Font = new Font("Segoe UI", 8.75f) });
-            _dtpStatusEnd = new DateTimePicker { Format = DateTimePickerFormat.Short, Value = DateTime.Today.AddDays(1), Width = 100, Margin = new Padding(2, 5, 8, 0) };
-            flow.Controls.Add(_dtpStatusEnd);
+            btnFlow.Controls.Add(_btnExportStatusCsv);
+            btnFlow.Controls.Add(_btnSearchStatus);
 
-            _btnSearchStatus = GridViewStyler.CreateActionButton("Consultar Historial", GridViewStyler.CorporatePrimaryBlue, 150, 28);
-            _btnSearchStatus.Click += (s, e) => LoadStatusHistory();
-            flow.Controls.Add(_btnSearchStatus);
+            filterLayout.Controls.Add(UITheme.CreateStackedField("Unidad de maquinaria", _cboUnitSelector), 0, 0);
+            filterLayout.Controls.Add(UITheme.CreateStackedField("Desde", _dtpStatusStart), 1, 0);
+            filterLayout.Controls.Add(UITheme.CreateStackedField("Hasta", _dtpStatusEnd), 2, 0);
+            filterLayout.Controls.Add(btnFlow, 3, 0);
 
-            _btnExportStatusCsv = GridViewStyler.CreateActionButton("Exportar CSV", GridViewStyler.CorporateSuccessGreen, 120, 28);
-            _btnExportStatusCsv.Click += (s, e) => GridViewStyler.ExportDataGridViewToCsv(_dgvStatusHistory, "Historial_Estados_Unidades.csv");
-            flow.Controls.Add(_btnExportStatusCsv);
+            filterBody.Controls.Add(filterLayout);
 
-            filterPanel.Controls.Add(flow);
+            var spacer = new Panel { Dock = DockStyle.Top, Height = 10, BackColor = UITheme.CanvasBg };
 
+            var gridCard = UITheme.CreateCard("Transiciones de Estado y Horómetro", out var gridBody, bodyPadding: new Padding(12, 8, 12, 0));
             _dgvStatusHistory = new DataGridView { Dock = DockStyle.Fill };
             GridViewStyler.ApplyCorporateStyle(_dgvStatusHistory, readOnly: true);
+            var footer = UITheme.CreateGridFooter(out _lblStatusCount);
 
-            page.Controls.Add(_dgvStatusHistory);
-            page.Controls.Add(filterPanel);
+            gridBody.Controls.Add(_dgvStatusHistory);
+            gridBody.Controls.Add(footer);
+
+            page.Controls.Add(gridCard);
+            page.Controls.Add(spacer);
+            page.Controls.Add(filterCard);
+        }
+
+        private void LoadUnitsFilter()
+        {
+            try
+            {
+                var dtUnits = _machineryRepo.SearchMachineryUnits();
+                var displayTable = new DataTable();
+                displayTable.Columns.Add("UnitId", typeof(int));
+                displayTable.Columns.Add("DisplayLabel", typeof(string));
+                displayTable.Rows.Add(0, "Todas las unidades de la flota");
+
+                foreach (DataRow row in dtUnits.Rows)
+                {
+                    int id = Convert.ToInt32(row["UnitId"]);
+                    string code = row["UnitInternalCode"]?.ToString() ?? $"#{id}";
+                    string model = dtUnits.Columns.Contains("ModelName") ? row["ModelName"]?.ToString() ?? string.Empty : string.Empty;
+                    displayTable.Rows.Add(id, string.IsNullOrWhiteSpace(model) ? code : $"{code} — {model}");
+                }
+
+                _cboUnitSelector.DisplayMember = "DisplayLabel";
+                _cboUnitSelector.ValueMember = "UnitId";
+                _cboUnitSelector.DataSource = displayTable;
+                _cboUnitSelector.SelectedIndex = 0;
+            }
+            catch
+            {
+                var fallback = new DataTable();
+                fallback.Columns.Add("UnitId", typeof(int));
+                fallback.Columns.Add("DisplayLabel", typeof(string));
+                fallback.Rows.Add(0, "Todas las unidades de la flota");
+                _cboUnitSelector.DisplayMember = "DisplayLabel";
+                _cboUnitSelector.ValueMember = "UnitId";
+                _cboUnitSelector.DataSource = fallback;
+            }
         }
 
         private void LoadAuditLogs()
@@ -258,22 +351,25 @@ namespace MachineryRentalSystem.Forms.Administration
             {
                 Cursor = Cursors.WaitCursor;
 
-                string? table = _cboTargetTable.SelectedIndex > 0 ? _cboTargetTable.SelectedItem?.ToString() : null;
-                string? op = _cboOperationType.SelectedIndex > 0 ? _cboOperationType.SelectedItem?.ToString() : null;
+                string tableVal = UITheme.GetSelectedComboValue(_cboTargetTable, "Todas");
+                string opVal = UITheme.GetSelectedComboValue(_cboOperationType, "Todas");
+                string? table = string.Equals(tableVal, "Todas", StringComparison.OrdinalIgnoreCase) ? null : tableVal;
+                string? op = string.Equals(opVal, "Todas", StringComparison.OrdinalIgnoreCase) ? null : opVal;
 
                 var dt = _auditRepo.GetAuditLogs(table, op, _dtpAuditStart.Value, _dtpAuditEnd.Value);
                 _dgvAuditLogs.DataSource = dt;
 
-                if (_dgvAuditLogs.Columns.Contains("AuditLogId")) _dgvAuditLogs.Columns["AuditLogId"].HeaderText = "ID Evento";
-                if (_dgvAuditLogs.Columns.Contains("EventDateTime")) _dgvAuditLogs.Columns["EventDateTime"].HeaderText = "Fecha y Hora";
-                if (_dgvAuditLogs.Columns.Contains("SqlLoginName")) _dgvAuditLogs.Columns["SqlLoginName"].HeaderText = "Login SQL";
-                if (_dgvAuditLogs.Columns.Contains("EmployeeFullName")) _dgvAuditLogs.Columns["EmployeeFullName"].HeaderText = "Empleado Responsable";
-                if (_dgvAuditLogs.Columns.Contains("TargetTable")) _dgvAuditLogs.Columns["TargetTable"].HeaderText = "Tabla Afectada";
-                if (_dgvAuditLogs.Columns.Contains("OperationType")) _dgvAuditLogs.Columns["OperationType"].HeaderText = "Operación";
-                if (_dgvAuditLogs.Columns.Contains("AffectedRecordId")) _dgvAuditLogs.Columns["AffectedRecordId"].HeaderText = "ID Registro";
-                if (_dgvAuditLogs.Columns.Contains("HostName")) _dgvAuditLogs.Columns["HostName"].HeaderText = "Equipo Cliente";
-                if (_dgvAuditLogs.Columns.Contains("OldValues")) _dgvAuditLogs.Columns["OldValues"].Visible = false;
-                if (_dgvAuditLogs.Columns.Contains("NewValues")) _dgvAuditLogs.Columns["NewValues"].Visible = false;
+                GridViewStyler.HideColumns(_dgvAuditLogs, "OldValues", "NewValues", "EmployeeId", "EmployeeNumber");
+                GridViewStyler.FormatColumn(_dgvAuditLogs, "AuditLogId", "ID", fillWeight: 42f);
+                GridViewStyler.FormatColumn(_dgvAuditLogs, "EventDateTime", "Fecha y Hora", fillWeight: 105f);
+                GridViewStyler.FormatColumn(_dgvAuditLogs, "SqlLoginName", "Usuario SQL", fillWeight: 105f);
+                GridViewStyler.FormatColumn(_dgvAuditLogs, "EmployeeFullName", "Responsable", fillWeight: 130f);
+                GridViewStyler.FormatColumn(_dgvAuditLogs, "TargetTable", "Módulo", fillWeight: 120f);
+                GridViewStyler.FormatColumn(_dgvAuditLogs, "OperationType", "Acción", fillWeight: 85f);
+                GridViewStyler.FormatColumn(_dgvAuditLogs, "AffectedRecordId", "Reg. #", fillWeight: 56f);
+                GridViewStyler.FormatColumn(_dgvAuditLogs, "HostName", "Equipo", fillWeight: 95f);
+
+                UITheme.UpdateGridCount(_lblAuditCount, dt.Rows.Count, "evento auditado", "eventos auditados");
 
                 if (dt.Rows.Count > 0)
                 {
@@ -298,14 +394,15 @@ namespace MachineryRentalSystem.Forms.Administration
 
         private void DgvAuditLogs_SelectionChanged(object? sender, EventArgs e)
         {
-            if (_dgvAuditLogs.CurrentRow == null || _dgvAuditLogs.CurrentRow.DataBoundItem == null)
-                return;
-
-            if (_dgvAuditLogs.CurrentRow.DataBoundItem is DataRowView rowView)
+            if (_dgvAuditLogs.CurrentRow?.DataBoundItem is DataRowView rowView)
             {
                 var row = rowView.Row;
-                _txtOldValues.Text = row["OldValues"] != DBNull.Value ? row["OldValues"].ToString() : "(Sin valores previos)";
-                _txtNewValues.Text = row["NewValues"] != DBNull.Value ? row["NewValues"].ToString() : "(Sin valores nuevos)";
+                _txtOldValues.Text = row["OldValues"] != DBNull.Value && !string.IsNullOrWhiteSpace(row["OldValues"].ToString())
+                    ? row["OldValues"].ToString()
+                    : "(Sin valores anteriores)";
+                _txtNewValues.Text = row["NewValues"] != DBNull.Value && !string.IsNullOrWhiteSpace(row["NewValues"].ToString())
+                    ? row["NewValues"].ToString()
+                    : "(Sin valores nuevos)";
             }
         }
 
@@ -315,23 +412,32 @@ namespace MachineryRentalSystem.Forms.Administration
             {
                 Cursor = Cursors.WaitCursor;
 
-                int? unitId = _nudUnitId.Value > 0 ? Convert.ToInt32(_nudUnitId.Value) : null;
+                int? unitId = _cboUnitSelector.SelectedValue != null && int.TryParse(_cboUnitSelector.SelectedValue.ToString(), out int uId) && uId > 0
+                    ? uId
+                    : null;
+
                 var dt = _auditRepo.GetUnitStatusHistory(unitId, _dtpStatusStart.Value, _dtpStatusEnd.Value);
                 _dgvStatusHistory.DataSource = dt;
 
-                if (_dgvStatusHistory.Columns.Contains("StatusHistoryId")) _dgvStatusHistory.Columns["StatusHistoryId"].HeaderText = "ID Historial";
-                if (_dgvStatusHistory.Columns.Contains("UnitInternalCode")) _dgvStatusHistory.Columns["UnitInternalCode"].HeaderText = "Cód. Unidad";
-                if (_dgvStatusHistory.Columns.Contains("SerialNumber")) _dgvStatusHistory.Columns["SerialNumber"].HeaderText = "No. Serie";
-                if (_dgvStatusHistory.Columns.Contains("PreviousStatusName")) _dgvStatusHistory.Columns["PreviousStatusName"].HeaderText = "Estado Anterior";
-                if (_dgvStatusHistory.Columns.Contains("NewStatusName")) _dgvStatusHistory.Columns["NewStatusName"].HeaderText = "Nuevo Estado";
-                if (_dgvStatusHistory.Columns.Contains("HourMeterSnapshot")) _dgvStatusHistory.Columns["HourMeterSnapshot"].HeaderText = "Horómetro (h)";
-                if (_dgvStatusHistory.Columns.Contains("ChangeReason")) _dgvStatusHistory.Columns["ChangeReason"].HeaderText = "Motivo de Transición";
-                if (_dgvStatusHistory.Columns.Contains("ChangedByEmployeeFullName")) _dgvStatusHistory.Columns["ChangedByEmployeeFullName"].HeaderText = "Operador / Empleado";
-                if (_dgvStatusHistory.Columns.Contains("ChangedAt")) _dgvStatusHistory.Columns["ChangedAt"].HeaderText = "Fecha y Hora";
+                GridViewStyler.HideColumns(
+                    _dgvStatusHistory,
+                    "UnitId", "PreviousStatusId", "PreviousStatusCode", "NewStatusId", "NewStatusCode", "ChangedByEmployeeId");
+
+                GridViewStyler.FormatColumn(_dgvStatusHistory, "StatusHistoryId", "ID", fillWeight: 40f);
+                GridViewStyler.FormatColumn(_dgvStatusHistory, "UnitInternalCode", "Unidad", fillWeight: 78f);
+                GridViewStyler.FormatColumn(_dgvStatusHistory, "SerialNumber", "No. Serie", fillWeight: 95f);
+                GridViewStyler.FormatColumn(_dgvStatusHistory, "PreviousStatusName", "Estado Anterior", fillWeight: 95f);
+                GridViewStyler.FormatColumn(_dgvStatusHistory, "NewStatusName", "Nuevo Estado", fillWeight: 95f);
+                GridViewStyler.FormatColumn(_dgvStatusHistory, "HourMeterSnapshot", "Horómetro (h)", "N1", alignRight: true, fillWeight: 82f);
+                GridViewStyler.FormatColumn(_dgvStatusHistory, "ChangeReason", "Motivo", fillWeight: 165f);
+                GridViewStyler.FormatColumn(_dgvStatusHistory, "ChangedByEmployeeFullName", "Responsable", fillWeight: 115f);
+                GridViewStyler.FormatColumn(_dgvStatusHistory, "ChangedAt", "Fecha y Hora", fillWeight: 96f);
+
+                UITheme.UpdateGridCount(_lblStatusCount, dt.Rows.Count, "transición registrada", "transiciones registradas");
             }
             catch (Exception ex)
             {
-                ErrorHandler.HandleException(ex, "Consulta de Historial de Estados de Maquinaria");
+                ErrorHandler.HandleException(ex, "Consulta de Historial de Estados");
             }
             finally
             {

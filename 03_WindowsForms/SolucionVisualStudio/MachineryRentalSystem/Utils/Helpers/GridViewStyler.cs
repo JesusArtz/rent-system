@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Data;
 using System.Drawing;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Windows.Forms;
@@ -8,25 +10,33 @@ using System.Windows.Forms;
 namespace MachineryRentalSystem.Utils.Helpers
 {
     /// <summary>
-    /// Estilizador visual corporativo para DataGridView, botones y exportación universal a CSV.
+    /// Estilizador visual moderno para DataGridView, formato semántico automático, botones y exportación universal a CSV.
     /// </summary>
     public static class GridViewStyler
     {
-        public static readonly Color CorporateDarkNavy = Color.FromArgb(20, 38, 66);
-        public static readonly Color CorporatePrimaryBlue = Color.FromArgb(30, 86, 160);
-        public static readonly Color CorporateAccentAmber = Color.FromArgb(230, 140, 20);
-        public static readonly Color CorporateSuccessGreen = Color.FromArgb(35, 134, 54);
-        public static readonly Color CorporateDangerRed = Color.FromArgb(196, 43, 28);
-        public static readonly Color CorporateSurfaceLight = Color.FromArgb(245, 247, 250);
+        private static readonly CultureInfo EsMxCulture = new("es-MX");
+
+        // Constantes de color corporativo (compatibles con todo el proyecto y alineadas con UITheme)
+        public static readonly Color CorporateDarkNavy = UITheme.SidebarBg;
+        public static readonly Color CorporatePrimaryBlue = UITheme.Primary;
+        public static readonly Color CorporateAccentAmber = UITheme.WarningAccent;
+        public static readonly Color CorporateSuccessGreen = UITheme.Success;
+        public static readonly Color CorporateDangerRed = UITheme.Danger;
+        public static readonly Color CorporateSurfaceLight = UITheme.CanvasBg;
+
+        private static readonly HashSet<DataGridView> StyledGrids = new();
 
         public static void ApplyCorporateStyle(DataGridView grid, bool readOnly = true)
         {
             if (grid == null) return;
 
+            UITheme.EnableDoubleBuffering(grid);
+
             grid.BackgroundColor = Color.White;
-            grid.BorderStyle = BorderStyle.FixedSingle;
+            grid.BorderStyle = BorderStyle.None;
             grid.CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal;
-            grid.GridColor = Color.FromArgb(224, 228, 234);
+            grid.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None;
+            grid.GridColor = UITheme.BorderSubtle;
             grid.EnableHeadersVisualStyles = false;
             grid.RowHeadersVisible = false;
             grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
@@ -36,40 +46,280 @@ namespace MachineryRentalSystem.Utils.Helpers
             grid.AllowUserToDeleteRows = false;
             grid.AllowUserToResizeRows = false;
             grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
-            grid.ColumnHeadersHeight = 36;
+            grid.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing;
+            grid.ColumnHeadersHeight = 38;
 
             grid.ColumnHeadersDefaultCellStyle = new DataGridViewCellStyle
             {
-                BackColor = CorporateDarkNavy,
+                BackColor = Color.FromArgb(30, 41, 59), // Slate 800
                 ForeColor = Color.White,
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                SelectionBackColor = Color.FromArgb(30, 41, 59),
+                SelectionForeColor = Color.White,
+                Font = new Font("Segoe UI", 8.75f, FontStyle.Bold),
                 Alignment = DataGridViewContentAlignment.MiddleLeft,
-                Padding = new Padding(4)
+                Padding = new Padding(8, 4, 8, 4)
             };
 
             grid.DefaultCellStyle = new DataGridViewCellStyle
             {
                 BackColor = Color.White,
-                ForeColor = Color.FromArgb(33, 37, 41),
-                SelectionBackColor = Color.FromArgb(212, 229, 252),
-                SelectionForeColor = Color.FromArgb(15, 28, 50),
+                ForeColor = UITheme.TextPrimary,
+                SelectionBackColor = UITheme.PrimaryTint,
+                SelectionForeColor = UITheme.TextPrimary,
                 Font = new Font("Segoe UI", 9.25f, FontStyle.Regular),
-                Padding = new Padding(3)
+                Padding = new Padding(8, 4, 8, 4)
             };
 
             grid.AlternatingRowsDefaultCellStyle = new DataGridViewCellStyle
             {
-                BackColor = Color.FromArgb(248, 250, 252),
-                ForeColor = Color.FromArgb(33, 37, 41),
-                SelectionBackColor = Color.FromArgb(212, 229, 252),
-                SelectionForeColor = Color.FromArgb(15, 28, 50)
+                BackColor = UITheme.SubtleBg,
+                ForeColor = UITheme.TextPrimary,
+                SelectionBackColor = UITheme.PrimaryTint,
+                SelectionForeColor = UITheme.TextPrimary
             };
 
-            grid.RowTemplate.Height = 30;
+            grid.RowTemplate.Height = 34;
+
+            if (StyledGrids.Add(grid))
+            {
+                grid.CellFormatting += OnSemanticCellFormatting;
+                grid.DataError += (_, e) => { e.ThrowException = false; };
+            }
+        }
+
+        private static void OnSemanticCellFormatting(object? sender, DataGridViewCellFormattingEventArgs e)
+        {
+            if (sender is not DataGridView grid) return;
+            if (e.RowIndex < 0 || e.ColumnIndex < 0 || e.ColumnIndex >= grid.Columns.Count) return;
+
+            var col = grid.Columns[e.ColumnIndex];
+            string colName = col.Name ?? string.Empty;
+
+            if (e.Value == null || e.Value == DBNull.Value)
+            {
+                if (colName.Contains("Date", StringComparison.OrdinalIgnoreCase) ||
+                    colName.Contains("Reason", StringComparison.OrdinalIgnoreCase) ||
+                    colName.Contains("Website", StringComparison.OrdinalIgnoreCase) ||
+                    colName.Contains("Folio", StringComparison.OrdinalIgnoreCase))
+                {
+                    e.Value = "—";
+                    e.FormattingApplied = true;
+                }
+                return;
+            }
+
+            // Formato amigable de fechas
+            if (e.Value is DateTime dt)
+            {
+                bool hasTime = dt.Hour != 0 || dt.Minute != 0 || dt.Second != 0;
+                e.Value = hasTime ? dt.ToString("dd/MM/yyyy HH:mm", EsMxCulture) : dt.ToString("dd/MM/yyyy", EsMxCulture);
+                e.FormattingApplied = true;
+                return;
+            }
+
+            string rawText = Convert.ToString(e.Value) ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(rawText)) return;
+
+            // Traducción y semaforización según tipo de columna
+            if (colName.Equals("SqlRoleName", StringComparison.OrdinalIgnoreCase) ||
+                colName.Equals("RoleName", StringComparison.OrdinalIgnoreCase))
+            {
+                e.Value = UITheme.TranslateRole(rawText);
+                ApplyRoleTint(e.CellStyle, rawText);
+                e.FormattingApplied = true;
+                return;
+            }
+
+            if (colName.Equals("ItemType", StringComparison.OrdinalIgnoreCase))
+            {
+                e.Value = UITheme.TranslateItemType(rawText);
+                e.FormattingApplied = true;
+                return;
+            }
+
+            if (colName.Equals("OperationType", StringComparison.OrdinalIgnoreCase))
+            {
+                e.Value = UITheme.TranslateOperation(rawText);
+                ApplyOperationTint(e.CellStyle, rawText);
+                e.FormattingApplied = true;
+                return;
+            }
+
+            if (colName.Equals("TargetTable", StringComparison.OrdinalIgnoreCase))
+            {
+                e.Value = UITheme.TranslateTable(rawText);
+                e.FormattingApplied = true;
+                return;
+            }
+
+            if (colName.Equals("ContractStatus", StringComparison.OrdinalIgnoreCase) ||
+                colName.Equals("OrderStatus", StringComparison.OrdinalIgnoreCase) ||
+                colName.Equals("InspectionResultStatus", StringComparison.OrdinalIgnoreCase) ||
+                colName.Equals("StatusName", StringComparison.OrdinalIgnoreCase) ||
+                colName.Equals("PreviousStatusName", StringComparison.OrdinalIgnoreCase) ||
+                colName.Equals("NewStatusName", StringComparison.OrdinalIgnoreCase) ||
+                colName.Equals("PreventiveAlertStatus", StringComparison.OrdinalIgnoreCase))
+            {
+                e.Value = UITheme.TranslateStatus(rawText);
+                ApplyStatusTint(e.CellStyle, rawText);
+                e.FormattingApplied = true;
+                return;
+            }
+
+            if (colName.Equals("PctIntervalConsumed", StringComparison.OrdinalIgnoreCase) &&
+                decimal.TryParse(rawText, out decimal pct))
+            {
+                e.Value = $"{pct:N1} %";
+                if (pct >= 90m)
+                {
+                    e.CellStyle.BackColor = UITheme.DangerTint;
+                    e.CellStyle.ForeColor = UITheme.Danger;
+                    e.CellStyle.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
+                }
+                else if (pct >= 80m)
+                {
+                    e.CellStyle.BackColor = UITheme.WarningTint;
+                    e.CellStyle.ForeColor = UITheme.Warning;
+                    e.CellStyle.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
+                }
+                e.FormattingApplied = true;
+                return;
+            }
+
+            if (colName.Equals("NetProfit", StringComparison.OrdinalIgnoreCase) &&
+                decimal.TryParse(rawText, out decimal profit))
+            {
+                e.CellStyle.ForeColor = profit >= 0m ? UITheme.Success : UITheme.Danger;
+                e.CellStyle.Font = new Font("Segoe UI", 9.25f, FontStyle.Bold);
+            }
+        }
+
+        private static void ApplyStatusTint(DataGridViewCellStyle style, string raw)
+        {
+            string upper = raw.Trim().ToUpperInvariant();
+            style.Font = new Font("Segoe UI", 8.75f, FontStyle.Bold);
+
+            if (upper.Contains("URGENCIA") || upper.Contains("CRIT") || upper.Contains("VENCID") ||
+                upper == "OVERDUE" || upper == "CANCELLED" || upper == "REQUIRESMAINTENANCE" ||
+                upper.Contains("DECOMM") || upper.Contains("BAJA") || upper.Contains("FUERA"))
+            {
+                style.BackColor = UITheme.DangerTint;
+                style.ForeColor = UITheme.Danger;
+            }
+            else if (upper.Contains("ALERTA") || upper.Contains("PRÓX") || upper.Contains("PROX") ||
+                     upper == "PENDING" || upper == "OPEN" || upper == "APPROVEDWITHCHARGES" ||
+                     upper.Contains("MAINT") || upper.Contains("TALLER") || upper.Contains("MANTENIMIENTO"))
+            {
+                style.BackColor = UITheme.WarningTint;
+                style.ForeColor = UITheme.Warning;
+            }
+            else if (upper == "COMPLETED" || upper == "RECEIVED" || upper == "APPROVEDCLEAN" ||
+                     upper == "AVAILABLE" || upper.Contains("DISPONIBLE") || upper.Contains("LIMPIA"))
+            {
+                style.BackColor = UITheme.SuccessTint;
+                style.ForeColor = UITheme.Success;
+            }
+            else if (upper == "ACTIVE" || upper == "APPROVED" || upper == "INPROGRESS" ||
+                     upper == "RENTED" || upper.Contains("RENTA") || upper.Contains("ACTIVO"))
+            {
+                style.BackColor = UITheme.PrimaryTint;
+                style.ForeColor = UITheme.Primary;
+            }
+            else
+            {
+                style.BackColor = UITheme.SecondaryBg;
+                style.ForeColor = UITheme.TextSecondary;
+            }
+        }
+
+        private static void ApplyOperationTint(DataGridViewCellStyle style, string raw)
+        {
+            string upper = raw.Trim().ToUpperInvariant();
+            style.Font = new Font("Segoe UI", 8.75f, FontStyle.Bold);
+            if (upper is "DELETE" or "CANCELLATION")
+            {
+                style.BackColor = UITheme.DangerTint;
+                style.ForeColor = UITheme.Danger;
+            }
+            else if (upper is "ADJUSTMENT" or "UPDATE")
+            {
+                style.BackColor = UITheme.WarningTint;
+                style.ForeColor = UITheme.Warning;
+            }
+            else if (upper == "INSERT")
+            {
+                style.BackColor = UITheme.SuccessTint;
+                style.ForeColor = UITheme.Success;
+            }
+        }
+
+        private static void ApplyRoleTint(DataGridViewCellStyle style, string raw)
+        {
+            style.Font = new Font("Segoe UI", 8.75f, FontStyle.Bold);
+            switch (raw.Trim())
+            {
+                case "Role_Admin":
+                    style.BackColor = Color.FromArgb(224, 231, 255);
+                    style.ForeColor = Color.FromArgb(55, 48, 163);
+                    break;
+                case "Role_Supervisor":
+                    style.BackColor = UITheme.PrimaryTint;
+                    style.ForeColor = UITheme.Primary;
+                    break;
+                case "Role_Operator":
+                    style.BackColor = UITheme.SuccessTint;
+                    style.ForeColor = UITheme.Success;
+                    break;
+                default:
+                    style.BackColor = UITheme.SecondaryBg;
+                    style.ForeColor = UITheme.TextSecondary;
+                    break;
+            }
+        }
+
+        /// <summary>
+        /// Configura encabezado, formato numérico/moneda, alineación y peso visual de una columna si existe en la grilla.
+        /// </summary>
+        public static void FormatColumn(
+            DataGridView grid,
+            string columnName,
+            string headerText,
+            string? format = null,
+            bool alignRight = false,
+            float? fillWeight = null)
+        {
+            if (grid == null || !grid.Columns.Contains(columnName)) return;
+            var col = grid.Columns[columnName];
+            if (col == null) return;
+
+            col.Visible = true;
+            col.HeaderText = headerText;
+
+            if (!string.IsNullOrEmpty(format))
+                col.DefaultCellStyle.Format = format;
+
+            if (alignRight)
+                col.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
+
+            if (fillWeight.HasValue && fillWeight.Value > 0f)
+                col.FillWeight = fillWeight.Value;
+        }
+
+        public static void HideColumns(DataGridView grid, params string[] columnNames)
+        {
+            if (grid == null || columnNames == null) return;
+            foreach (var colName in columnNames)
+            {
+                if (grid.Columns.Contains(colName) && grid.Columns[colName] != null)
+                {
+                    grid.Columns[colName]!.Visible = false;
+                }
+            }
         }
 
         public static Button CreateActionButton(string text, Color backColor, int width = 145, int height = 34)
         {
+            Color hoverColor = ControlPaintDarken(backColor, 0.86f);
             var btn = new Button
             {
                 Text = text,
@@ -78,19 +328,30 @@ namespace MachineryRentalSystem.Utils.Helpers
                 BackColor = backColor,
                 ForeColor = Color.White,
                 FlatStyle = FlatStyle.Flat,
-                Font = new Font("Segoe UI", 9.25f, FontStyle.Bold),
+                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
                 Cursor = Cursors.Hand,
-                Margin = new Padding(4)
+                Margin = new Padding(4),
+                AutoEllipsis = true
             };
             btn.FlatAppearance.BorderSize = 0;
+            btn.FlatAppearance.MouseOverBackColor = hoverColor;
+            btn.FlatAppearance.MouseDownBackColor = ControlPaintDarken(backColor, 0.76f);
             return btn;
+        }
+
+        private static Color ControlPaintDarken(Color c, float factor)
+        {
+            int r = Math.Clamp((int)(c.R * factor), 0, 255);
+            int g = Math.Clamp((int)(c.G * factor), 0, 255);
+            int b = Math.Clamp((int)(c.B * factor), 0, 255);
+            return Color.FromArgb(c.A, r, g, b);
         }
 
         public static void ExportDataGridViewToCsv(DataGridView grid, string defaultFileName = "Reporte_MachineryRental.csv")
         {
             if (grid == null || grid.Rows.Count == 0)
             {
-                MessageBox.Show("No existen registros en la tabla para exportar a CSV.",
+                MessageBox.Show("No hay registros visibles en la tabla para exportar.",
                     "Exportación CSV", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
@@ -99,16 +360,30 @@ namespace MachineryRentalSystem.Utils.Helpers
             {
                 Filter = "Archivo CSV (*.csv)|*.csv",
                 FileName = defaultFileName,
-                Title = "Exportar Resultados a CSV (UTF-8)"
+                Title = "Guardar tabla en formato CSV (UTF-8)"
             };
 
             if (sfd.ShowDialog() != DialogResult.OK || string.IsNullOrWhiteSpace(sfd.FileName))
                 return;
 
-            var sb = new StringBuilder();
+            var visibleCols = new List<int>();
             for (int c = 0; c < grid.Columns.Count; c++)
             {
-                if (c > 0) sb.Append(',');
+                if (grid.Columns[c].Visible)
+                    visibleCols.Add(c);
+            }
+
+            if (visibleCols.Count == 0)
+            {
+                for (int c = 0; c < grid.Columns.Count; c++)
+                    visibleCols.Add(c);
+            }
+
+            var sb = new StringBuilder();
+            for (int i = 0; i < visibleCols.Count; i++)
+            {
+                int c = visibleCols[i];
+                if (i > 0) sb.Append(',');
                 sb.Append('"').Append((grid.Columns[c].HeaderText ?? grid.Columns[c].Name).Replace("\"", "\"\"")).Append('"');
             }
             sb.AppendLine();
@@ -116,17 +391,18 @@ namespace MachineryRentalSystem.Utils.Helpers
             foreach (DataGridViewRow row in grid.Rows)
             {
                 if (row.IsNewRow) continue;
-                for (int c = 0; c < grid.Columns.Count; c++)
+                for (int i = 0; i < visibleCols.Count; i++)
                 {
-                    if (c > 0) sb.Append(',');
+                    int c = visibleCols[i];
+                    if (i > 0) sb.Append(',');
                     string val = Convert.ToString(row.Cells[c].Value) ?? string.Empty;
                     sb.Append('"').Append(val.Replace("\"", "\"\"")).Append('"');
                 }
                 sb.AppendLine();
             }
 
-            File.WriteAllText(sfd.FileName, sb.ToString(), Encoding.UTF8);
-            MessageBox.Show($"Archivo exportado exitosamente en:\n{sfd.FileName}",
+            File.WriteAllText(sfd.FileName, sb.ToString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+            MessageBox.Show($"Archivo exportado correctamente:\n{sfd.FileName}",
                 "Exportación Completada", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
     }

@@ -1,7 +1,6 @@
 using System;
 using System.Data;
 using System.Drawing;
-using System.Globalization;
 using System.Windows.Forms;
 using MachineryRentalSystem.Data.Repositories;
 using MachineryRentalSystem.Models;
@@ -11,24 +10,26 @@ using MachineryRentalSystem.Utils.Helpers;
 namespace MachineryRentalSystem.Forms.Operations
 {
     /// <summary>
-    /// Formulario operativo transaccional para la apertura y gestión de contratos de renta maestro-detalle.
-    /// Consume ufn_GetAvailableMachineryByDateRange (TVF), usp_RentalContractCreate, usp_RentalContractAddUnitDetail
-    /// y vw_RentalContractsFullSummary.
+    /// Proceso operativo para apertura de contratos de renta maestro-detalle,
+    /// consulta automática de disponibilidad por fechas y desglose financiero en tiempo real.
     /// </summary>
     public sealed class FrmRentalContractProcess : Form
     {
-        private static readonly CultureInfo EsMxCulture = new("es-MX");
-
         private readonly RentalContractRepository _contractRepo;
         private readonly MachineryRepository _machineryRepo;
         private readonly CustomerRepository _customerRepo;
         private readonly CatalogRepository _catalogRepo;
         private readonly EmployeeRepository _employeeRepo;
         private readonly RentalTransactionService _transactionService;
+        private readonly ToolTip _toolTip = new();
 
-        // Controles de Encabezado de Contrato
+        private bool _isInitializing = true;
+        private decimal _currentCustomerAvailableCredit;
+
+        // Cabecera de contrato
         private TextBox _txtContractFolio = null!;
         private ComboBox _cboCustomer = null!;
+        private Panel _creditStatusBanner = null!;
         private Label _lblCustomerCreditStatus = null!;
         private ComboBox _cboBranch = null!;
         private ComboBox _cboPaymentMethod = null!;
@@ -39,9 +40,11 @@ namespace MachineryRentalSystem.Forms.Operations
         private NumericUpDown _nudDeliveryDistanceKm = null!;
         private TextBox _txtNotes = null!;
 
-        // Controles de Disponibilidad y Desglose Financiero
+        // Disponibilidad y cotización en vivo
         private Button _btnCheckAvailability = null!;
+        private Button _btnAddAdditionalUnit = null!;
         private DataGridView _dgvAvailableUnits = null!;
+        private Label _lblAvailableCount = null!;
         private Label _lblRentalDays = null!;
         private Label _lblBaseSubtotal = null!;
         private Label _lblCommercialDiscount = null!;
@@ -49,18 +52,19 @@ namespace MachineryRentalSystem.Forms.Operations
         private Label _lblSecurityDeposit = null!;
         private Label _lblTax = null!;
         private Label _lblGrandTotal = null!;
+        private Label _lblCreditCheckBadge = null!;
 
-        // Botonera de Acciones
         private Button _btnCreateContract = null!;
-        private Button _btnAddAdditionalUnit = null!;
         private Button _btnRefreshContracts = null!;
         private Button _btnExportContractsCsv = null!;
 
-        // Maestro-Detalle de Contratos Existentes
+        // Maestro-Detalle de contratos existentes
         private DataGridView _dgvContracts = null!;
         private DataGridView _dgvContractDetails = null!;
         private TextBox _txtSearchContracts = null!;
         private ComboBox _cboFilterStatus = null!;
+        private Label _lblContractsCount = null!;
+        private Label _lblSelectedContractHeader = null!;
 
         public FrmRentalContractProcess(
             RentalContractRepository? contractRepo = null,
@@ -81,294 +85,316 @@ namespace MachineryRentalSystem.Forms.Operations
             LoadCatalogs();
             GenerateNextFolio();
             ApplySecurityPermissions();
+            _isInitializing = false;
+
+            QueryAvailableMachinery(silent: true);
             LoadContractsSummary();
         }
 
         private void InitializeComponent()
         {
-            Text = "Apertura de Contratos de Renta (Maestro-Detalle Transaccional) — MachineryRentalDB";
-            Size = new Size(1300, 850);
-            MinimumSize = new Size(1100, 750);
-            StartPosition = FormStartPosition.CenterParent;
-            Font = new Font("Segoe UI", 9.25f, FontStyle.Regular);
-            BackColor = GridViewStyler.CorporateSurfaceLight;
+            UITheme.ConfigureModuleForm(
+                this,
+                "Contratos de Renta",
+                new Size(1360, 870),
+                new Size(1120, 740));
 
-            // 1. Encabezado Corporativo
-            var headerPanel = new Panel
-            {
-                Dock = DockStyle.Top,
-                Height = 65,
-                BackColor = GridViewStyler.CorporateDarkNavy,
-                Padding = new Padding(20, 10, 20, 10)
-            };
+            var headerPanel = UITheme.CreateModuleHeader(
+                "Contratos de Renta de Maquinaria",
+                "Verifica disponibilidad por fechas, cotiza flete e IVA automáticamente y asigna equipos en un solo paso.",
+                badgeText: "Operación Diaria");
 
-            var lblTitle = new Label
-            {
-                Text = "Apertura de Contratos de Renta (Maestro-Detalle Transaccional)",
-                ForeColor = Color.White,
-                Font = new Font("Segoe UI", 13.5f, FontStyle.Bold),
-                AutoSize = true,
-                Location = new Point(16, 8)
-            };
+            var readOnlyBanner = UITheme.CreateReadOnlyNoticeBanner();
 
-            var lblSubtitle = new Label
-            {
-                Text = "Emisión atómica de contratos con validación TVF de disponibilidad por fechas, límite de crédito, flete y tarifas métricas",
-                ForeColor = Color.FromArgb(200, 215, 235),
-                Font = new Font("Segoe UI", 8.75f, FontStyle.Regular),
-                AutoSize = true,
-                Location = new Point(18, 35)
-            };
-
-            headerPanel.Controls.Add(lblTitle);
-            headerPanel.Controls.Add(lblSubtitle);
-
-            // 2. Contenedor Principal Dividido: Superior (Formulario de Emisión) / Inferior (Historial Maestro-Detalle)
-            var splitMain = new SplitContainer
+            var bodyWrap = new Panel
             {
                 Dock = DockStyle.Fill,
-                Orientation = Orientation.Horizontal,
-                SplitterDistance = 450,
-                Padding = new Padding(10)
+                Padding = new Padding(16, 10, 16, 14),
+                BackColor = UITheme.CanvasBg
             };
 
-            // SECCIÓN SUPERIOR: Datos del Contrato + Grilla de Disponibilidad + Desglose Financiero
-            var topPanel = new TableLayoutPanel
+            var splitMain = UITheme.CreateSplitContainer(
+                Orientation.Horizontal,
+                initialDistance: 460,
+                panel1Ratio: 0.58);
+
+            // SUPERIOR: Paso 1 (Datos del Contrato) + Paso 2 (Equipo Disponible y Cotización)
+            var topGrid = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
                 ColumnCount = 2,
                 RowCount = 1,
-                Padding = new Padding(0)
+                BackColor = UITheme.CanvasBg
             };
-            topPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 48f));
-            topPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 52f));
+            topGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 47f));
+            topGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 53f));
+            topGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
-            // Columna 1 Superior: Entradas del Encabezado
-            var grpHeader = new GroupBox
-            {
-                Text = "Datos de Cabecera del Contrato de Renta",
-                Dock = DockStyle.Fill,
-                Font = new Font("Segoe UI", 9.25f, FontStyle.Bold),
-                Padding = new Padding(12)
-            };
+            // CARD 1: Datos del Contrato
+            var headerCard = UITheme.CreateCard(
+                "1. Datos del Nuevo Contrato",
+                out var headerBody,
+                subtitle: "El crédito del cliente y la disponibilidad se validan en tiempo real.",
+                accentColor: UITheme.Primary,
+                bodyPadding: new Padding(12, 8, 12, 10));
+            headerCard.Margin = new Padding(0, 0, 6, 0);
+
+            var headerScroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = UITheme.CardBg };
 
             var tlpInputs = new TableLayoutPanel
             {
-                Dock = DockStyle.Fill,
+                Dock = DockStyle.Top,
+                Height = 368,
                 ColumnCount = 2,
-                RowCount = 8,
-                Font = new Font("Segoe UI", 9f, FontStyle.Regular)
+                RowCount = 7,
+                Padding = new Padding(0, 2, 4, 2)
             };
-            tlpInputs.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 130f));
-            tlpInputs.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            tlpInputs.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+            tlpInputs.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+            tlpInputs.RowStyles.Add(new RowStyle(SizeType.Absolute, 52f)); // Folio | Sucursal
+            tlpInputs.RowStyles.Add(new RowStyle(SizeType.Absolute, 52f)); // Cliente
+            tlpInputs.RowStyles.Add(new RowStyle(SizeType.Absolute, 34f)); // Banner Crédito
+            tlpInputs.RowStyles.Add(new RowStyle(SizeType.Absolute, 52f)); // Inicio | Fin
+            tlpInputs.RowStyles.Add(new RowStyle(SizeType.Absolute, 52f)); // Pago | Distancia km
+            tlpInputs.RowStyles.Add(new RowStyle(SizeType.Absolute, 52f)); // Supervisor | Dirección
+            tlpInputs.RowStyles.Add(new RowStyle(SizeType.Absolute, 52f)); // Observaciones
 
-            for (int r = 0; r < 8; r++)
-                tlpInputs.RowStyles.Add(new RowStyle(SizeType.Absolute, 36f));
+            _txtContractFolio = new TextBox { Font = UITheme.FontBodyBold, MaxLength = 25, PlaceholderText = "REN-YYYYMMDD-HHMMSS" };
+            _cboBranch = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
+            _cboBranch.SelectedIndexChanged += (_, _) =>
+            {
+                if (!_isInitializing)
+                {
+                    QueryAvailableMachinery(silent: true);
+                    LoadContractsSummary();
+                }
+            };
 
-            // Fila 0: Folio
-            tlpInputs.Controls.Add(new Label { Text = "Folio Contrato:", Anchor = AnchorStyles.Left, AutoSize = true }, 0, 0);
-            _txtContractFolio = new TextBox { Dock = DockStyle.Fill, Font = new Font("Segoe UI", 9f, FontStyle.Bold), MaxLength = 25 };
-            tlpInputs.Controls.Add(_txtContractFolio, 1, 0);
-
-            // Fila 1: Cliente y Badge de Crédito
-            tlpInputs.Controls.Add(new Label { Text = "Cliente:", Anchor = AnchorStyles.Left, AutoSize = true }, 0, 1);
-            var pnlCustomer = new Panel { Dock = DockStyle.Fill };
-            _cboCustomer = new ComboBox { Dock = DockStyle.Top, DropDownStyle = ComboBoxStyle.DropDownList, Height = 25 };
+            _cboCustomer = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
             _cboCustomer.SelectedIndexChanged += OnCustomerChanged;
 
-            _lblCustomerCreditStatus = new Label
-            {
-                Dock = DockStyle.Bottom,
-                Height = 18,
-                Text = "Crédito Disponible: $0.00 MXN",
-                Font = new Font("Segoe UI", 8.25f, FontStyle.Bold),
-                ForeColor = GridViewStyler.CorporatePrimaryBlue
-            };
-            pnlCustomer.Controls.Add(_cboCustomer);
-            pnlCustomer.Controls.Add(_lblCustomerCreditStatus);
-            tlpInputs.Controls.Add(pnlCustomer, 1, 1);
+            _creditStatusBanner = UITheme.CreateBanner("Selecciona un cliente para consultar su crédito disponible.", BannerKind.Info, out _lblCustomerCreditStatus, height: 30);
+            _creditStatusBanner.Dock = DockStyle.Fill;
+            _creditStatusBanner.Margin = new Padding(4, 2, 4, 4);
 
-            // Fila 2: Sucursal y Supervisor
-            tlpInputs.Controls.Add(new Label { Text = "Sucursal / Supervisor:", Anchor = AnchorStyles.Left, AutoSize = true }, 0, 2);
-            var pnlBranchSup = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
-            pnlBranchSup.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
-            pnlBranchSup.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
-            _cboBranch = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
-            _cboSupervisor = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
-            pnlBranchSup.Controls.Add(_cboBranch, 0, 0);
-            pnlBranchSup.Controls.Add(_cboSupervisor, 1, 0);
-            tlpInputs.Controls.Add(pnlBranchSup, 1, 2);
+            _dtpStartDate = new DateTimePicker { Format = DateTimePickerFormat.Short, Value = DateTime.Today };
+            _dtpEndDate = new DateTimePicker { Format = DateTimePickerFormat.Short, Value = DateTime.Today.AddDays(5) };
+            _dtpStartDate.ValueChanged += (_, _) => OnDatesChanged();
+            _dtpEndDate.ValueChanged += (_, _) => OnDatesChanged();
 
-            // Fila 3: Rango de Fechas
-            tlpInputs.Controls.Add(new Label { Text = "Fechas (Inicio / Fin):", Anchor = AnchorStyles.Left, AutoSize = true }, 0, 3);
-            var pnlDates = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
-            pnlDates.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
-            pnlDates.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
-            _dtpStartDate = new DateTimePicker { Dock = DockStyle.Fill, Format = DateTimePickerFormat.Short, Value = DateTime.Today };
-            _dtpEndDate = new DateTimePicker { Dock = DockStyle.Fill, Format = DateTimePickerFormat.Short, Value = DateTime.Today.AddDays(5) };
-            _dtpStartDate.ValueChanged += (s, e) => RecalculateBillingEstimate();
-            _dtpEndDate.ValueChanged += (s, e) => RecalculateBillingEstimate();
-            pnlDates.Controls.Add(_dtpStartDate, 0, 0);
-            pnlDates.Controls.Add(_dtpEndDate, 1, 0);
-            tlpInputs.Controls.Add(pnlDates, 1, 3);
-
-            // Fila 4: Forma de Pago y Distancia Km
-            tlpInputs.Controls.Add(new Label { Text = "Pago / Distancia (km):", Anchor = AnchorStyles.Left, AutoSize = true }, 0, 4);
-            var pnlPayKm = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
-            pnlPayKm.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 60f));
-            pnlPayKm.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 40f));
-            _cboPaymentMethod = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
+            _cboPaymentMethod = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
             _nudDeliveryDistanceKm = new NumericUpDown
             {
-                Dock = DockStyle.Fill,
                 Minimum = 0m,
                 Maximum = 5000m,
                 DecimalPlaces = 2,
+                Increment = 5m,
                 Value = 15.00m
             };
-            _nudDeliveryDistanceKm.ValueChanged += (s, e) => RecalculateBillingEstimate();
-            pnlPayKm.Controls.Add(_cboPaymentMethod, 0, 0);
-            pnlPayKm.Controls.Add(_nudDeliveryDistanceKm, 1, 0);
-            tlpInputs.Controls.Add(pnlPayKm, 1, 4);
+            _nudDeliveryDistanceKm.ValueChanged += (_, _) => RecalculateBillingEstimate();
 
-            // Fila 5: Dirección de Entrega
-            tlpInputs.Controls.Add(new Label { Text = "Dirección de Entrega:", Anchor = AnchorStyles.Left, AutoSize = true }, 0, 5);
-            _txtDeliveryAddress = new TextBox { Dock = DockStyle.Fill, MaxLength = 350, Text = "Sitio de Obra / Frente 1" };
-            tlpInputs.Controls.Add(_txtDeliveryAddress, 1, 5);
+            _cboSupervisor = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
+            _txtDeliveryAddress = new TextBox { MaxLength = 350, PlaceholderText = "Ej. Obra Periférico Norte Km 14, Frente 2" };
+            _txtNotes = new TextBox { MaxLength = 250, PlaceholderText = "Observaciones de entrega o condiciones especiales (opcional)" };
 
-            // Fila 6: Notas / Observaciones
-            tlpInputs.Controls.Add(new Label { Text = "Observaciones:", Anchor = AnchorStyles.Left, AutoSize = true }, 0, 6);
-            _txtNotes = new TextBox { Dock = DockStyle.Fill, MaxLength = 250, Text = "Apertura estándar sujeta a inspección física en sitio" };
-            tlpInputs.Controls.Add(_txtNotes, 1, 6);
+            tlpInputs.Controls.Add(UITheme.CreateStackedField("Folio del contrato", _txtContractFolio, required: true), 0, 0);
+            tlpInputs.Controls.Add(UITheme.CreateStackedField("Sucursal de salida", _cboBranch, required: true), 1, 0);
 
-            // Fila 7: Botón de Apertura Transaccional
-            var pnlCreateBtn = new Panel { Dock = DockStyle.Fill };
-            _btnCreateContract = GridViewStyler.CreateActionButton("Aperturar Contrato Transaccional (usp_RentalContractCreate)", GridViewStyler.CorporateSuccessGreen, 320, 36);
+            var customerField = UITheme.CreateStackedField("Cliente", _cboCustomer, required: true);
+            tlpInputs.Controls.Add(customerField, 0, 1);
+            tlpInputs.SetColumnSpan(customerField, 2);
+
+            tlpInputs.Controls.Add(_creditStatusBanner, 0, 2);
+            tlpInputs.SetColumnSpan(_creditStatusBanner, 2);
+
+            tlpInputs.Controls.Add(UITheme.CreateStackedField("Fecha de inicio", _dtpStartDate, required: true), 0, 3);
+            tlpInputs.Controls.Add(UITheme.CreateStackedField("Fecha fin programada", _dtpEndDate, required: true), 1, 3);
+
+            tlpInputs.Controls.Add(UITheme.CreateStackedField("Forma de pago", _cboPaymentMethod), 0, 4);
+            tlpInputs.Controls.Add(UITheme.CreateStackedField("Distancia de flete (km)", _nudDeliveryDistanceKm), 1, 4);
+
+            tlpInputs.Controls.Add(UITheme.CreateStackedField("Supervisor que autoriza", _cboSupervisor), 0, 5);
+            tlpInputs.Controls.Add(UITheme.CreateStackedField("Dirección de entrega", _txtDeliveryAddress, required: true), 1, 5);
+
+            var notesField = UITheme.CreateStackedField("Observaciones", _txtNotes);
+            tlpInputs.Controls.Add(notesField, 0, 6);
+            tlpInputs.SetColumnSpan(notesField, 2);
+
+            _btnCreateContract = UITheme.CreateSuccessButton("Crear Contrato con Unidad Seleccionada", 260, 38, _toolTip, "Registra el contrato y asigna la unidad seleccionada en el panel derecho");
             _btnCreateContract.Click += OnCreateContractClicked;
-            pnlCreateBtn.Controls.Add(_btnCreateContract);
-            tlpInputs.Controls.Add(pnlCreateBtn, 1, 7);
+            var createActionWrap = UITheme.CreateActionGrid(1, _btnCreateContract);
 
-            grpHeader.Controls.Add(tlpInputs);
-            topPanel.Controls.Add(grpHeader, 0, 0);
+            headerScroll.Controls.Add(createActionWrap);
+            headerScroll.Controls.Add(tlpInputs);
+            headerBody.Controls.Add(headerScroll);
+            topGrid.Controls.Add(headerCard, 0, 0);
 
-            // Columna 2 Superior: Consulta de Disponibilidad TVF + Grilla + Desglose Financiero
-            var pnlAvailabilityAndBilling = new Panel { Dock = DockStyle.Fill, Padding = new Padding(6, 0, 0, 0) };
-
-            var grpAvailability = new GroupBox
-            {
-                Text = "Maquinaria Disponible en Rango de Fechas — Función TVF ufn_GetAvailableMachineryByDateRange",
-                Dock = DockStyle.Fill,
-                Font = new Font("Segoe UI", 9.25f, FontStyle.Bold),
-                Padding = new Padding(10)
-            };
+            // CARD 2: Equipo Disponible y Cotización
+            var availCard = UITheme.CreateCard(
+                "2. Selecciona Equipo Disponible y Revisa Cotización",
+                out var availBody,
+                subtitle: "Haz clic en una máquina disponible para previsualizar el importe total antes de crear el contrato.",
+                accentColor: UITheme.Success,
+                bodyPadding: new Padding(12, 8, 12, 10));
+            availCard.Margin = new Padding(6, 0, 0, 0);
 
             var pnlQueryBar = new FlowLayoutPanel
             {
                 Dock = DockStyle.Top,
                 Height = 40,
-                FlowDirection = FlowDirection.LeftToRight
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents = false,
+                Padding = new Padding(0, 2, 0, 4)
             };
 
-            _btnCheckAvailability = GridViewStyler.CreateActionButton("Consultar Maquinaria Disponible (TVF)", GridViewStyler.CorporatePrimaryBlue, 260, 32);
-            _btnCheckAvailability.Click += (s, e) => QueryAvailableMachinery();
+            _btnCheckAvailability = UITheme.CreatePrimaryButton("Actualizar Disponibilidad", 185, 32, _toolTip, "Consultar unidades libres para la sucursal y fechas elegidas");
+            _btnCheckAvailability.Margin = new Padding(0, 0, 8, 0);
+            _btnCheckAvailability.Click += (_, _) => QueryAvailableMachinery(silent: false);
 
-            _btnAddAdditionalUnit = GridViewStyler.CreateActionButton("Agregar Unidad a Contrato Activo", GridViewStyler.CorporateAccentAmber, 230, 32);
+            _btnAddAdditionalUnit = UITheme.CreateWarningButton("+ Agregar a Contrato Activo", 205, 32, _toolTip, "Agrega la máquina seleccionada a un contrato activo elegido en la tabla inferior");
+            _btnAddAdditionalUnit.Margin = new Padding(0);
             _btnAddAdditionalUnit.Click += OnAddAdditionalUnitClicked;
 
-            pnlQueryBar.Controls.Add(_btnCheckAvailability);
-            pnlQueryBar.Controls.Add(_btnAddAdditionalUnit);
+            _lblAvailableCount = new Label
+            {
+                Text = "0 disponibles",
+                ForeColor = UITheme.TextMuted,
+                Font = UITheme.FontBadge,
+                AutoSize = true,
+                Margin = new Padding(10, 8, 0, 0)
+            };
+
+            pnlQueryBar.Controls.AddRange(new Control[] { _btnCheckAvailability, _btnAddAdditionalUnit, _lblAvailableCount });
 
             _dgvAvailableUnits = new DataGridView { Dock = DockStyle.Fill };
             GridViewStyler.ApplyCorporateStyle(_dgvAvailableUnits, readOnly: true);
-            _dgvAvailableUnits.SelectionChanged += (s, e) => RecalculateBillingEstimate();
+            _dgvAvailableUnits.SelectionChanged += (_, _) => RecalculateBillingEstimate();
 
-            // Panel Inferior del Grupo: Tarjeta de Desglose Financiero
-            var pnlBillingBreakdown = new Panel
+            // Tarjeta de cotización financiera en vivo
+            var pnlBilling = new Panel
             {
                 Dock = DockStyle.Bottom,
-                Height = 85,
-                BackColor = Color.FromArgb(240, 244, 250),
-                BorderStyle = BorderStyle.FixedSingle,
-                Padding = new Padding(8)
+                Height = 104,
+                BackColor = UITheme.SubtleBg,
+                Padding = new Padding(12, 8, 12, 8),
+                Margin = new Padding(0, 8, 0, 0)
+            };
+            pnlBilling.Paint += (_, e) =>
+            {
+                using var pen = new Pen(UITheme.BorderStrong, 1f);
+                e.Graphics.DrawRectangle(pen, 0, 0, pnlBilling.Width - 1, pnlBilling.Height - 1);
             };
 
-            var flpBreakdown = new FlowLayoutPanel
+            var tlpBill = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
-                FlowDirection = FlowDirection.LeftToRight
+                ColumnCount = 3,
+                RowCount = 3,
+                BackColor = Color.Transparent
             };
+            tlpBill.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.3f));
+            tlpBill.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.3f));
+            tlpBill.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.4f));
+            tlpBill.RowStyles.Add(new RowStyle(SizeType.Absolute, 24f));
+            tlpBill.RowStyles.Add(new RowStyle(SizeType.Absolute, 24f));
+            tlpBill.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
-            _lblRentalDays = new Label { AutoSize = true, Font = new Font("Segoe UI", 9f, FontStyle.Bold), ForeColor = Color.FromArgb(30, 45, 65), Margin = new Padding(4, 4, 12, 4), Text = "Días: 5" };
-            _lblBaseSubtotal = new Label { AutoSize = true, Font = new Font("Segoe UI", 9f, FontStyle.Regular), ForeColor = Color.FromArgb(30, 45, 65), Margin = new Padding(4, 4, 12, 4), Text = "Subtotal: $0.00" };
-            _lblCommercialDiscount = new Label { AutoSize = true, Font = new Font("Segoe UI", 9f, FontStyle.Regular), ForeColor = Color.FromArgb(180, 50, 30), Margin = new Padding(4, 4, 12, 4), Text = "Descuento: $0.00" };
-            _lblTransportFee = new Label { AutoSize = true, Font = new Font("Segoe UI", 9f, FontStyle.Regular), ForeColor = Color.FromArgb(30, 45, 65), Margin = new Padding(4, 4, 12, 4), Text = "Flete: $0.00" };
-            _lblSecurityDeposit = new Label { AutoSize = true, Font = new Font("Segoe UI", 9f, FontStyle.Regular), ForeColor = Color.FromArgb(30, 45, 65), Margin = new Padding(4, 4, 12, 4), Text = "Garantía: $0.00" };
-            _lblTax = new Label { AutoSize = true, Font = new Font("Segoe UI", 9f, FontStyle.Regular), ForeColor = Color.FromArgb(30, 45, 65), Margin = new Padding(4, 4, 12, 4), Text = "IVA 16%: $0.00" };
-            _lblGrandTotal = new Label { AutoSize = true, Font = new Font("Segoe UI", 10.5f, FontStyle.Bold), ForeColor = GridViewStyler.CorporateSuccessGreen, Margin = new Padding(4, 2, 12, 4), Text = "Total: $0.00 MXN" };
+            _lblRentalDays = new Label { Dock = DockStyle.Fill, Font = UITheme.FontLabel, ForeColor = UITheme.TextPrimary, Text = "Duración: 5 días" };
+            _lblBaseSubtotal = new Label { Dock = DockStyle.Fill, Font = UITheme.FontSmall, ForeColor = UITheme.TextSecondary, Text = "Subtotal renta: $0.00" };
+            _lblCommercialDiscount = new Label { Dock = DockStyle.Fill, Font = UITheme.FontSmall, ForeColor = UITheme.Danger, Text = "Descuento: $0.00" };
+            _lblTransportFee = new Label { Dock = DockStyle.Fill, Font = UITheme.FontSmall, ForeColor = UITheme.TextSecondary, Text = "Flete: $0.00" };
+            _lblSecurityDeposit = new Label { Dock = DockStyle.Fill, Font = UITheme.FontSmall, ForeColor = UITheme.TextSecondary, Text = "Garantía: $0.00" };
+            _lblTax = new Label { Dock = DockStyle.Fill, Font = UITheme.FontSmall, ForeColor = UITheme.TextSecondary, Text = "IVA (16%): $0.00" };
 
-            flpBreakdown.Controls.Add(_lblRentalDays);
-            flpBreakdown.Controls.Add(_lblBaseSubtotal);
-            flpBreakdown.Controls.Add(_lblCommercialDiscount);
-            flpBreakdown.Controls.Add(_lblTransportFee);
-            flpBreakdown.Controls.Add(_lblSecurityDeposit);
-            flpBreakdown.Controls.Add(_lblTax);
-            flpBreakdown.Controls.Add(_lblGrandTotal);
-
-            pnlBillingBreakdown.Controls.Add(flpBreakdown);
-
-            grpAvailability.Controls.Add(_dgvAvailableUnits);
-            grpAvailability.Controls.Add(pnlBillingBreakdown);
-            grpAvailability.Controls.Add(pnlQueryBar);
-
-            pnlAvailabilityAndBilling.Controls.Add(grpAvailability);
-            topPanel.Controls.Add(pnlAvailabilityAndBilling, 1, 0);
-
-            splitMain.Panel1.Controls.Add(topPanel);
-
-            // SECCIÓN INFERIOR: Maestro-Detalle de Contratos Activos y sus Unidades
-            var grpContracts = new GroupBox
+            _lblGrandTotal = new Label
             {
-                Text = "Contratos de Renta Registrados y Desglose de Unidades (Maestro-Detalle)",
                 Dock = DockStyle.Fill,
-                Font = new Font("Segoe UI", 9.25f, FontStyle.Bold),
-                Padding = new Padding(10)
+                Font = new Font("Segoe UI", 11.5f, FontStyle.Bold),
+                ForeColor = UITheme.Success,
+                TextAlign = ContentAlignment.BottomLeft,
+                Text = "Total estimado: $0.00 MXN"
             };
+
+            _lblCreditCheckBadge = new Label
+            {
+                Dock = DockStyle.Fill,
+                Font = UITheme.FontBadge,
+                ForeColor = UITheme.TextMuted,
+                TextAlign = ContentAlignment.BottomRight,
+                Text = "Selecciona una máquina para cotizar"
+            };
+
+            tlpBill.Controls.Add(_lblRentalDays, 0, 0);
+            tlpBill.Controls.Add(_lblBaseSubtotal, 1, 0);
+            tlpBill.Controls.Add(_lblCommercialDiscount, 2, 0);
+            tlpBill.Controls.Add(_lblTransportFee, 0, 1);
+            tlpBill.Controls.Add(_lblSecurityDeposit, 1, 1);
+            tlpBill.Controls.Add(_lblTax, 2, 1);
+            tlpBill.Controls.Add(_lblGrandTotal, 0, 2);
+            tlpBill.SetColumnSpan(_lblGrandTotal, 2);
+            tlpBill.Controls.Add(_lblCreditCheckBadge, 2, 2);
+
+            pnlBilling.Controls.Add(tlpBill);
+
+            availBody.Controls.Add(_dgvAvailableUnits);
+            availBody.Controls.Add(pnlBilling);
+            availBody.Controls.Add(pnlQueryBar);
+            topGrid.Controls.Add(availCard, 1, 0);
+
+            splitMain.Panel1.Controls.Add(topGrid);
+
+            // INFERIOR: Maestro-Detalle de contratos existentes
+            var contractsCard = UITheme.CreateCard(
+                "Contratos Registrados y Equipos Asignados",
+                out var contractsBody,
+                bodyPadding: new Padding(12, 8, 12, 0));
 
             var pnlContractFilters = new FlowLayoutPanel
             {
                 Dock = DockStyle.Top,
-                Height = 38,
-                FlowDirection = FlowDirection.LeftToRight
+                Height = 42,
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents = false,
+                Padding = new Padding(0, 2, 0, 4)
             };
 
-            pnlContractFilters.Controls.Add(new Label { Text = "Buscar Folio/Cliente:", AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(4, 7, 4, 4) });
-            _txtSearchContracts = new TextBox { Width = 180, Margin = new Padding(4, 4, 10, 4) };
-            _txtSearchContracts.TextChanged += (s, e) => LoadContractsSummary();
+            _txtSearchContracts = UITheme.CreateSearchBox("Buscar por folio o cliente...", 220);
+            _txtSearchContracts.TextChanged += (_, _) => LoadContractsSummary();
 
-            pnlContractFilters.Controls.Add(_txtSearchContracts);
+            var lblStatus = UITheme.CreateFieldLabel("Estado:");
+            lblStatus.Margin = new Padding(6, 7, 4, 0);
 
-            pnlContractFilters.Controls.Add(new Label { Text = "Estado:", AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(4, 7, 4, 4) });
-            _cboFilterStatus = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 120, Margin = new Padding(4, 4, 10, 4) };
-            _cboFilterStatus.Items.AddRange(new object[] { "Todos", "Draft", "Active", "Overdue", "Completed", "Cancelled" });
-            _cboFilterStatus.SelectedIndex = 0;
-            _cboFilterStatus.SelectedIndexChanged += (s, e) => LoadContractsSummary();
-            pnlContractFilters.Controls.Add(_cboFilterStatus);
-
-            _btnRefreshContracts = GridViewStyler.CreateActionButton("Actualizar", GridViewStyler.CorporatePrimaryBlue, 100, 28);
-            _btnRefreshContracts.Click += (s, e) => LoadContractsSummary();
-            pnlContractFilters.Controls.Add(_btnRefreshContracts);
-
-            _btnExportContractsCsv = GridViewStyler.CreateActionButton("Exportar CSV", GridViewStyler.CorporateDarkNavy, 120, 28);
-            _btnExportContractsCsv.Click += (s, e) => GridViewStyler.ExportDataGridViewToCsv(_dgvContracts, "Contratos_Renta.csv");
-            pnlContractFilters.Controls.Add(_btnExportContractsCsv);
-
-            var splitDetail = new SplitContainer
+            _cboFilterStatus = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 140, Margin = new Padding(0, 3, 10, 0) };
+            _cboFilterStatus.Items.AddRange(new object[]
             {
-                Dock = DockStyle.Fill,
-                Orientation = Orientation.Vertical,
-                SplitterDistance = 650,
-                Padding = new Padding(0)
-            };
+                new ComboOption("Todos", "Todos los estados"),
+                new ComboOption("Draft", "Borrador"),
+                new ComboOption("Active", "Activo"),
+                new ComboOption("Overdue", "Vencido"),
+                new ComboOption("Completed", "Completado"),
+                new ComboOption("Cancelled", "Cancelado")
+            });
+            _cboFilterStatus.SelectedIndex = 0;
+            _cboFilterStatus.SelectedIndexChanged += (_, _) => LoadContractsSummary();
+
+            _btnRefreshContracts = UITheme.CreatePrimaryButton("Actualizar", 96, 30);
+            _btnRefreshContracts.Margin = new Padding(0, 2, 6, 0);
+            _btnRefreshContracts.Click += (_, _) => LoadContractsSummary();
+
+            _btnExportContractsCsv = UITheme.CreateSecondaryButton("Exportar CSV", 112, 30);
+            _btnExportContractsCsv.Margin = new Padding(0, 2, 0, 0);
+            _btnExportContractsCsv.Click += (_, _) => GridViewStyler.ExportDataGridViewToCsv(_dgvContracts, "Contratos_Renta.csv");
+
+            pnlContractFilters.Controls.AddRange(new Control[]
+            {
+                _txtSearchContracts, lblStatus, _cboFilterStatus, _btnRefreshContracts, _btnExportContractsCsv
+            });
+
+            var splitDetail = UITheme.CreateSplitContainer(
+                Orientation.Vertical,
+                initialDistance: 720,
+                panel1Ratio: 0.60,
+                backColor: UITheme.CardBg);
 
             _dgvContracts = new DataGridView { Dock = DockStyle.Fill };
             GridViewStyler.ApplyCorporateStyle(_dgvContracts, readOnly: true);
@@ -379,22 +405,51 @@ namespace MachineryRentalSystem.Forms.Operations
 
             var pnlMasterWrap = new Panel { Dock = DockStyle.Fill };
             pnlMasterWrap.Controls.Add(_dgvContracts);
-            pnlMasterWrap.Controls.Add(new Label { Dock = DockStyle.Top, Height = 20, Text = "Encabezados de Contratos (vw_RentalContractsFullSummary):", Font = new Font("Segoe UI", 8.25f, FontStyle.Bold) });
+            pnlMasterWrap.Controls.Add(new Label
+            {
+                Dock = DockStyle.Top,
+                Height = 22,
+                Text = "Contratos de la sucursal",
+                Font = UITheme.FontLabel,
+                ForeColor = UITheme.TextSecondary
+            });
 
             var pnlDetailWrap = new Panel { Dock = DockStyle.Fill };
+            _lblSelectedContractHeader = new Label
+            {
+                Dock = DockStyle.Top,
+                Height = 22,
+                Text = "Equipos incluidos en el contrato seleccionado",
+                Font = UITheme.FontLabel,
+                ForeColor = UITheme.Primary
+            };
             pnlDetailWrap.Controls.Add(_dgvContractDetails);
-            pnlDetailWrap.Controls.Add(new Label { Dock = DockStyle.Top, Height = 20, Text = "Detalles de Maquinaria en el Contrato Seleccionado:", Font = new Font("Segoe UI", 8.25f, FontStyle.Bold) });
+            pnlDetailWrap.Controls.Add(_lblSelectedContractHeader);
 
             splitDetail.Panel1.Controls.Add(pnlMasterWrap);
             splitDetail.Panel2.Controls.Add(pnlDetailWrap);
 
-            grpContracts.Controls.Add(splitDetail);
-            grpContracts.Controls.Add(pnlContractFilters);
+            var footer = UITheme.CreateGridFooter(out _lblContractsCount);
 
-            splitMain.Panel2.Controls.Add(grpContracts);
+            contractsBody.Controls.Add(splitDetail);
+            contractsBody.Controls.Add(footer);
+            contractsBody.Controls.Add(pnlContractFilters);
 
-            Controls.Add(splitMain);
+            splitMain.Panel2.Controls.Add(contractsCard);
+            bodyWrap.Controls.Add(splitMain);
+
+            Controls.Add(bodyWrap);
+            if (readOnlyBanner != null) Controls.Add(readOnlyBanner);
             Controls.Add(headerPanel);
+        }
+
+        private void OnDatesChanged()
+        {
+            RecalculateBillingEstimate();
+            if (!_isInitializing && ValidationHelper.IsValidDateRange(_dtpStartDate.Value, _dtpEndDate.Value))
+            {
+                QueryAvailableMachinery(silent: true);
+            }
         }
 
         private void GenerateNextFolio()
@@ -406,39 +461,31 @@ namespace MachineryRentalSystem.Forms.Operations
         {
             try
             {
-                // Clientes
                 var dtCustomers = _customerRepo.GetCustomersCreditSummary(onlyActive: true);
                 _cboCustomer.DisplayMember = "LegalName";
                 _cboCustomer.ValueMember = "CustomerId";
                 _cboCustomer.DataSource = dtCustomers;
 
-                // Sucursales
                 var dtBranches = _catalogRepo.GetBranches(onlyActive: true);
                 _cboBranch.DisplayMember = "BranchName";
                 _cboBranch.ValueMember = "BranchId";
                 _cboBranch.DataSource = dtBranches;
 
                 if (SessionContext.CurrentBranchId > 0)
-                {
                     _cboBranch.SelectedValue = SessionContext.CurrentBranchId;
-                }
 
-                // Formas de Pago
                 var dtPayment = _catalogRepo.GetPaymentMethods(onlyActive: true);
                 _cboPaymentMethod.DisplayMember = "MethodName";
                 _cboPaymentMethod.ValueMember = "PaymentMethodId";
                 _cboPaymentMethod.DataSource = dtPayment;
 
-                // Supervisores / Empleados
                 var dtEmployees = _employeeRepo.GetEmployees();
                 _cboSupervisor.DisplayMember = "FullName";
                 _cboSupervisor.ValueMember = "EmployeeId";
                 _cboSupervisor.DataSource = dtEmployees;
 
                 if (SessionContext.CurrentEmployeeId > 0)
-                {
                     _cboSupervisor.SelectedValue = SessionContext.CurrentEmployeeId;
-                }
             }
             catch (Exception ex)
             {
@@ -452,85 +499,68 @@ namespace MachineryRentalSystem.Forms.Operations
             {
                 try
                 {
-                    decimal availableCredit = _customerRepo.GetCustomerAvailableCredit(customerId);
+                    _currentCustomerAvailableCredit = _customerRepo.GetCustomerAvailableCredit(customerId);
                     string tier = _customerRepo.GetCustomerTier(customerId);
 
-                    _lblCustomerCreditStatus.Text = $"Nivel: {tier} | Crédito Disp: {MetricUnitFormatter.FormatCurrency(availableCredit)}";
-                    _lblCustomerCreditStatus.ForeColor = availableCredit > 0m
-                        ? GridViewStyler.CorporateSuccessGreen
-                        : GridViewStyler.CorporateDangerRed;
+                    _lblCustomerCreditStatus.Text = $"Nivel: {tier}  ·  Crédito disponible: {MetricUnitFormatter.FormatCurrency(_currentCustomerAvailableCredit)}";
+                    if (_currentCustomerAvailableCredit > 0m)
+                    {
+                        _creditStatusBanner.BackColor = UITheme.SuccessTint;
+                        _lblCustomerCreditStatus.ForeColor = UITheme.Success;
+                        if (_creditStatusBanner.Controls.Count > 1) _creditStatusBanner.Controls[1].BackColor = UITheme.Success;
+                    }
+                    else
+                    {
+                        _creditStatusBanner.BackColor = UITheme.DangerTint;
+                        _lblCustomerCreditStatus.ForeColor = UITheme.Danger;
+                        if (_creditStatusBanner.Controls.Count > 1) _creditStatusBanner.Controls[1].BackColor = UITheme.Danger;
+                    }
 
                     RecalculateBillingEstimate();
                 }
                 catch
                 {
-                    _lblCustomerCreditStatus.Text = "Crédito Disponible: $0.00 MXN";
+                    _currentCustomerAvailableCredit = 0m;
+                    _lblCustomerCreditStatus.Text = "Crédito disponible: $0.00 MXN";
                 }
             }
         }
 
-        private void QueryAvailableMachinery()
+        private void QueryAvailableMachinery(bool silent = false)
         {
             try
             {
                 if (!ValidationHelper.IsValidDateRange(_dtpStartDate.Value, _dtpEndDate.Value))
                 {
-                    ErrorHandler.ShowWarning("La fecha de fin debe ser posterior o igual a la fecha de inicio.");
+                    if (!silent)
+                        ErrorHandler.ShowWarning("La fecha de fin debe ser igual o posterior a la fecha de inicio.", "Rango de Fechas");
                     return;
                 }
 
-                int? branchId = null;
-                if (_cboBranch.SelectedValue != null && int.TryParse(_cboBranch.SelectedValue.ToString(), out int bId))
-                {
-                    branchId = bId;
-                }
+                int? branchId = _cboBranch.SelectedValue != null && int.TryParse(_cboBranch.SelectedValue.ToString(), out int bId) ? bId : null;
 
                 var dt = _machineryRepo.GetAvailableMachineryByDateRange(_dtpStartDate.Value, _dtpEndDate.Value, branchId, null);
                 _dgvAvailableUnits.DataSource = dt;
 
-                if (_dgvAvailableUnits.Columns.Contains("UnitId"))
-                    _dgvAvailableUnits.Columns["UnitId"].Visible = false;
-                if (_dgvAvailableUnits.Columns.Contains("ModelId"))
-                    _dgvAvailableUnits.Columns["ModelId"].Visible = false;
-                if (_dgvAvailableUnits.Columns.Contains("CategoryId"))
-                    _dgvAvailableUnits.Columns["CategoryId"].Visible = false;
-                if (_dgvAvailableUnits.Columns.Contains("BrandId"))
-                    _dgvAvailableUnits.Columns["BrandId"].Visible = false;
-                if (_dgvAvailableUnits.Columns.Contains("CurrentBranchId"))
-                    _dgvAvailableUnits.Columns["CurrentBranchId"].Visible = false;
+                GridViewStyler.HideColumns(_dgvAvailableUnits, "UnitId", "ModelId", "CategoryId", "BrandId", "CurrentBranchId");
 
-                if (_dgvAvailableUnits.Columns.Contains("UnitInternalCode"))
-                    _dgvAvailableUnits.Columns["UnitInternalCode"].HeaderText = "Código Unidad";
-                if (_dgvAvailableUnits.Columns.Contains("ModelName"))
-                    _dgvAvailableUnits.Columns["ModelName"].HeaderText = "Modelo";
-                if (_dgvAvailableUnits.Columns.Contains("CategoryName"))
-                    _dgvAvailableUnits.Columns["CategoryName"].HeaderText = "Categoría";
-                if (_dgvAvailableUnits.Columns.Contains("DailyRentalRate"))
-                {
-                    _dgvAvailableUnits.Columns["DailyRentalRate"].HeaderText = "Tarifa Diaria";
-                    _dgvAvailableUnits.Columns["DailyRentalRate"].DefaultCellStyle.Format = "C2";
-                }
-                if (_dgvAvailableUnits.Columns.Contains("HourlyRentalRate"))
-                {
-                    _dgvAvailableUnits.Columns["HourlyRentalRate"].HeaderText = "Tarifa Horaria";
-                    _dgvAvailableUnits.Columns["HourlyRentalRate"].DefaultCellStyle.Format = "C2";
-                }
-                if (_dgvAvailableUnits.Columns.Contains("SecurityDepositAmount"))
-                {
-                    _dgvAvailableUnits.Columns["SecurityDepositAmount"].HeaderText = "Depósito";
-                    _dgvAvailableUnits.Columns["SecurityDepositAmount"].DefaultCellStyle.Format = "C2";
-                }
-                if (_dgvAvailableUnits.Columns.Contains("CurrentHourMeter"))
-                {
-                    _dgvAvailableUnits.Columns["CurrentHourMeter"].HeaderText = "Horómetro (h)";
-                    _dgvAvailableUnits.Columns["CurrentHourMeter"].DefaultCellStyle.Format = "N2";
-                }
+                GridViewStyler.FormatColumn(_dgvAvailableUnits, "UnitInternalCode", "Cód. Unidad", fillWeight: 82f);
+                GridViewStyler.FormatColumn(_dgvAvailableUnits, "ModelName", "Modelo", fillWeight: 145f);
+                GridViewStyler.FormatColumn(_dgvAvailableUnits, "CategoryName", "Categoría", fillWeight: 105f);
+                GridViewStyler.FormatColumn(_dgvAvailableUnits, "DailyRentalRate", "Tarifa Día", "C2", alignRight: true, fillWeight: 88f);
+                GridViewStyler.FormatColumn(_dgvAvailableUnits, "HourlyRentalRate", "Tarifa Hora", "C2", alignRight: true, fillWeight: 82f);
+                GridViewStyler.FormatColumn(_dgvAvailableUnits, "SecurityDepositAmount", "Garantía", "C2", alignRight: true, fillWeight: 88f);
+                GridViewStyler.FormatColumn(_dgvAvailableUnits, "CurrentHourMeter", "Horóm. (h)", "N1", alignRight: true, fillWeight: 78f);
+
+                _lblAvailableCount.Text = dt.Rows.Count == 1 ? "1 unidad disponible" : $"{dt.Rows.Count} unidades disponibles";
+                _lblAvailableCount.ForeColor = dt.Rows.Count > 0 ? UITheme.Success : UITheme.Danger;
 
                 RecalculateBillingEstimate();
             }
             catch (Exception ex)
             {
-                ErrorHandler.HandleException(ex, "Consulta de Disponibilidad TVF");
+                if (!silent)
+                    ErrorHandler.HandleException(ex, "Consulta de Disponibilidad");
             }
         }
 
@@ -538,13 +568,12 @@ namespace MachineryRentalSystem.Forms.Operations
         {
             try
             {
-                if (_dgvAvailableUnits.CurrentRow == null || _dgvAvailableUnits.CurrentRow.DataBoundItem == null)
+                if (_dgvAvailableUnits.CurrentRow?.DataBoundItem is not DataRowView rowView)
                 {
                     ResetBillingLabels();
                     return;
                 }
 
-                var rowView = (DataRowView)_dgvAvailableUnits.CurrentRow.DataBoundItem;
                 decimal dailyRate = Convert.ToDecimal(rowView["DailyRentalRate"]);
                 decimal deposit = Convert.ToDecimal(rowView["SecurityDepositAmount"]);
 
@@ -562,13 +591,24 @@ namespace MachineryRentalSystem.Forms.Operations
                     _nudDeliveryDistanceKm.Value,
                     discountPct);
 
-                _lblRentalDays.Text = $"Días: {estimate.RentalDays}";
-                _lblBaseSubtotal.Text = $"Subtotal: {MetricUnitFormatter.FormatCurrency(estimate.BaseSubtotal)}";
-                _lblCommercialDiscount.Text = $"Descuento ({discountPct:N1}%): {MetricUnitFormatter.FormatCurrency(estimate.DiscountAmount)}";
-                _lblTransportFee.Text = $"Flete ({MetricUnitFormatter.FormatDistanceKm(_nudDeliveryDistanceKm.Value)}): {MetricUnitFormatter.FormatCurrency(estimate.TransportFee)}";
+                _lblRentalDays.Text = $"Duración: {estimate.RentalDays} día(s)";
+                _lblBaseSubtotal.Text = $"Subtotal renta: {MetricUnitFormatter.FormatCurrency(estimate.BaseSubtotal)}";
+                _lblCommercialDiscount.Text = $"Descuento ({discountPct:N1}%): -{MetricUnitFormatter.FormatCurrency(estimate.DiscountAmount)}";
+                _lblTransportFee.Text = $"Flete ({_nudDeliveryDistanceKm.Value:N1} km): {MetricUnitFormatter.FormatCurrency(estimate.TransportFee)}";
                 _lblSecurityDeposit.Text = $"Garantía: {MetricUnitFormatter.FormatCurrency(estimate.DepositAmount)}";
-                _lblTax.Text = $"IVA 16%: {MetricUnitFormatter.FormatCurrency(estimate.TaxAmount)}";
-                _lblGrandTotal.Text = $"Total: {MetricUnitFormatter.FormatCurrency(estimate.TotalAmount)}";
+                _lblTax.Text = $"IVA (16%): {MetricUnitFormatter.FormatCurrency(estimate.TaxAmount)}";
+                _lblGrandTotal.Text = $"Total estimado: {MetricUnitFormatter.FormatCurrency(estimate.TotalAmount)}";
+
+                if (_currentCustomerAvailableCredit <= 0m || estimate.TotalAmount <= _currentCustomerAvailableCredit)
+                {
+                    _lblCreditCheckBadge.Text = "✓ Crédito suficiente";
+                    _lblCreditCheckBadge.ForeColor = UITheme.Success;
+                }
+                else
+                {
+                    _lblCreditCheckBadge.Text = "⚠ Excede crédito disponible";
+                    _lblCreditCheckBadge.ForeColor = UITheme.Danger;
+                }
             }
             catch
             {
@@ -578,13 +618,15 @@ namespace MachineryRentalSystem.Forms.Operations
 
         private void ResetBillingLabels()
         {
-            _lblRentalDays.Text = "Días: 0";
-            _lblBaseSubtotal.Text = "Subtotal: $0.00";
+            _lblRentalDays.Text = "Duración: 0 días";
+            _lblBaseSubtotal.Text = "Subtotal renta: $0.00";
             _lblCommercialDiscount.Text = "Descuento: $0.00";
             _lblTransportFee.Text = "Flete: $0.00";
             _lblSecurityDeposit.Text = "Garantía: $0.00";
-            _lblTax.Text = "IVA 16%: $0.00";
-            _lblGrandTotal.Text = "Total: $0.00 MXN";
+            _lblTax.Text = "IVA (16%): $0.00";
+            _lblGrandTotal.Text = "Total estimado: $0.00 MXN";
+            _lblCreditCheckBadge.Text = "Selecciona una unidad";
+            _lblCreditCheckBadge.ForeColor = UITheme.TextMuted;
         }
 
         private void OnCreateContractClicked(object? sender, EventArgs e)
@@ -593,41 +635,45 @@ namespace MachineryRentalSystem.Forms.Operations
             {
                 if (!PermissionGuardService.CanCreateContracts())
                 {
-                    ErrorHandler.ShowWarning("El rol actual del usuario no cuenta con privilegios para aperturar contratos de renta.");
+                    ErrorHandler.ShowWarning("Tu perfil actual no cuenta con permisos para crear contratos de renta.", "Permiso Restringido");
                     return;
                 }
 
                 if (string.IsNullOrWhiteSpace(_txtContractFolio.Text))
                 {
-                    ErrorHandler.ShowWarning("Debe especificar un folio de contrato válido.");
+                    ErrorHandler.ShowWarning("Ingresa un folio válido para el contrato.", "Campo Obligatorio");
+                    _txtContractFolio.Focus();
                     return;
                 }
 
                 if (_cboCustomer.SelectedValue == null)
                 {
-                    ErrorHandler.ShowWarning("Debe seleccionar un cliente del catálogo.");
+                    ErrorHandler.ShowWarning("Selecciona un cliente.", "Campo Obligatorio");
                     return;
                 }
 
-                if (_dgvAvailableUnits.CurrentRow == null || _dgvAvailableUnits.CurrentRow.DataBoundItem == null)
+                if (!ValidationHelper.IsValidDateRange(_dtpStartDate.Value, _dtpEndDate.Value))
                 {
-                    ErrorHandler.ShowWarning("Debe seleccionar al menos una unidad de maquinaria disponible de la lista antes de aperturar el contrato.");
+                    ErrorHandler.ShowWarning("La fecha de fin debe ser igual o posterior a la fecha de inicio.", "Rango de Fechas");
                     return;
                 }
 
-                var rowView = (DataRowView)_dgvAvailableUnits.CurrentRow.DataBoundItem;
-                int unitId = Convert.ToInt32(rowView["UnitId"]);
+                if (_dgvAvailableUnits.CurrentRow?.DataBoundItem is not DataRowView rowView)
+                {
+                    ErrorHandler.ShowWarning("Selecciona una unidad disponible en el panel derecho antes de crear el contrato.", "Unidad Requerida");
+                    return;
+                }
 
+                string deliveryAddress = string.IsNullOrWhiteSpace(_txtDeliveryAddress.Text)
+                    ? "Entrega en obra (por confirmar)"
+                    : _txtDeliveryAddress.Text.Trim();
+
+                int unitId = Convert.ToInt32(rowView["UnitId"]);
                 int customerId = Convert.ToInt32(_cboCustomer.SelectedValue);
                 int branchId = _cboBranch.SelectedValue != null ? Convert.ToInt32(_cboBranch.SelectedValue) : SessionContext.CurrentBranchId;
                 int paymentMethodId = _cboPaymentMethod.SelectedValue != null ? Convert.ToInt32(_cboPaymentMethod.SelectedValue) : 1;
                 int employeeId = SessionContext.CurrentEmployeeId > 0 ? SessionContext.CurrentEmployeeId : 1;
-
-                int? supervisorId = null;
-                if (_cboSupervisor.SelectedValue != null && int.TryParse(_cboSupervisor.SelectedValue.ToString(), out int supId))
-                {
-                    supervisorId = supId;
-                }
+                int? supervisorId = _cboSupervisor.SelectedValue != null && int.TryParse(_cboSupervisor.SelectedValue.ToString(), out int supId) ? supId : null;
 
                 var request = new RentalContractRequest
                 {
@@ -638,7 +684,7 @@ namespace MachineryRentalSystem.Forms.Operations
                     PaymentMethodId = paymentMethodId,
                     ScheduledStartDate = _dtpStartDate.Value.Date,
                     ScheduledEndDate = _dtpEndDate.Value.Date,
-                    DeliveryAddress = _txtDeliveryAddress.Text.Trim(),
+                    DeliveryAddress = deliveryAddress,
                     DeliveryDistanceKm = _nudDeliveryDistanceKm.Value,
                     PrimaryUnitId = unitId,
                     ApprovedBySupervisorId = supervisorId,
@@ -648,17 +694,20 @@ namespace MachineryRentalSystem.Forms.Operations
                 int newContractId = _transactionService.CreateMasterDetailContract(request);
 
                 ErrorHandler.ShowInfo(
-                    $"Contrato transaccional aperturado exitosamente con ID #{newContractId} y Folio '{request.ContractFolio}'.\n" +
-                    $"La unidad interna {rowView["UnitInternalCode"]} ha quedado asignada y pasa a estado RENTED.",
-                    "Contrato Generado");
+                    $"Contrato #{newContractId} ({request.ContractFolio}) creado correctamente.\n" +
+                    $"La unidad {rowView["UnitInternalCode"]} quedó asignada y pasó a estado En Renta.",
+                    "Contrato Creado");
 
                 GenerateNextFolio();
-                QueryAvailableMachinery();
+                _txtDeliveryAddress.Clear();
+                _txtNotes.Clear();
+                QueryAvailableMachinery(silent: true);
                 LoadContractsSummary();
+                OnCustomerChanged(null, EventArgs.Empty);
             }
             catch (Exception ex)
             {
-                ErrorHandler.HandleException(ex, "Apertura Transaccional de Contrato");
+                ErrorHandler.HandleException(ex, "Creación de Contrato");
             }
         }
 
@@ -668,39 +717,38 @@ namespace MachineryRentalSystem.Forms.Operations
             {
                 if (!PermissionGuardService.CanCreateContracts())
                 {
-                    ErrorHandler.ShowWarning("El rol actual del usuario no cuenta con privilegios para modificar contratos.");
+                    ErrorHandler.ShowWarning("Tu perfil actual no cuenta con permisos para modificar contratos.");
                     return;
                 }
 
-                if (_dgvContracts.CurrentRow == null || _dgvContracts.CurrentRow.DataBoundItem == null)
+                if (_dgvContracts.CurrentRow?.DataBoundItem is not DataRowView contractRow)
                 {
-                    ErrorHandler.ShowWarning("Seleccione primero un contrato activo de la grilla inferior al cual agregar la unidad complementaria.");
+                    ErrorHandler.ShowWarning("Selecciona primero un contrato activo en la tabla inferior.");
                     return;
                 }
 
-                if (_dgvAvailableUnits.CurrentRow == null || _dgvAvailableUnits.CurrentRow.DataBoundItem == null)
+                if (_dgvAvailableUnits.CurrentRow?.DataBoundItem is not DataRowView unitRow)
                 {
-                    ErrorHandler.ShowWarning("Seleccione la unidad disponible en la grilla superior que desea agregar al contrato.");
+                    ErrorHandler.ShowWarning("Selecciona la unidad disponible que deseas agregar al contrato.");
                     return;
                 }
 
-                var contractRow = (DataRowView)_dgvContracts.CurrentRow.DataBoundItem;
                 int contractId = Convert.ToInt32(contractRow["ContractId"]);
                 string status = contractRow["ContractStatus"]?.ToString() ?? string.Empty;
 
                 if (!string.Equals(status, "Active", StringComparison.OrdinalIgnoreCase) &&
                     !string.Equals(status, "Draft", StringComparison.OrdinalIgnoreCase))
                 {
-                    ErrorHandler.ShowWarning($"No es posible agregar unidades a un contrato en estado '{status}'. Debe ser Active o Draft.");
+                    ErrorHandler.ShowWarning($"No se pueden agregar equipos a un contrato en estado '{UITheme.TranslateStatus(status)}'. Debe estar Activo o en Borrador.");
                     return;
                 }
 
-                var unitRow = (DataRowView)_dgvAvailableUnits.CurrentRow.DataBoundItem;
                 int unitId = Convert.ToInt32(unitRow["UnitId"]);
+                string folio = contractRow["ContractFolio"]?.ToString() ?? $"#{contractId}";
 
                 if (!ErrorHandler.ConfirmAction(
-                    $"¿Confirma agregar la unidad {unitRow["UnitInternalCode"]} ({unitRow["ModelName"]}) al contrato #{contractId}?",
-                    "Confirmar Adición de Unidad"))
+                    $"¿Agregar la unidad {unitRow["UnitInternalCode"]} ({unitRow["ModelName"]}) al contrato {folio}?",
+                    "Agregar Equipo a Contrato"))
                 {
                     return;
                 }
@@ -708,16 +756,16 @@ namespace MachineryRentalSystem.Forms.Operations
                 _contractRepo.AddUnitToContract(contractId, unitId);
 
                 ErrorHandler.ShowInfo(
-                    $"Unidad agregada exitosamente al contrato #{contractId}.\nTotales del contrato actualizados y estado de unidad cambiado a RENTED.",
-                    "Unidad Agregada");
+                    $"Unidad agregada al contrato {folio}.\nLos totales se recalcularon y el equipo pasó a estado En Renta.",
+                    "Equipo Agregado");
 
-                QueryAvailableMachinery();
+                QueryAvailableMachinery(silent: true);
                 LoadContractsSummary();
                 LoadContractDetails(contractId);
             }
             catch (Exception ex)
             {
-                ErrorHandler.HandleException(ex, "Adición de Unidad a Contrato");
+                ErrorHandler.HandleException(ex, "Agregar Equipo a Contrato");
             }
         }
 
@@ -725,71 +773,53 @@ namespace MachineryRentalSystem.Forms.Operations
         {
             try
             {
-                string? statusFilter = _cboFilterStatus.SelectedItem?.ToString();
+                string? statusFilter = UITheme.GetSelectedComboValue(_cboFilterStatus, "Todos");
                 string? searchText = _txtSearchContracts.Text.Trim();
-
-                int? branchId = null;
-                if (_cboBranch.SelectedValue != null && int.TryParse(_cboBranch.SelectedValue.ToString(), out int bId))
-                {
-                    branchId = bId;
-                }
+                int? branchId = _cboBranch.SelectedValue != null && int.TryParse(_cboBranch.SelectedValue.ToString(), out int bId) ? bId : null;
 
                 var dt = _contractRepo.GetContractsSummary(branchId, statusFilter, null, null, searchText);
                 _dgvContracts.DataSource = dt;
 
-                if (_dgvContracts.Columns.Contains("ContractId"))
-                    _dgvContracts.Columns["ContractId"].HeaderText = "ID";
-                if (_dgvContracts.Columns.Contains("ContractFolio"))
-                    _dgvContracts.Columns["ContractFolio"].HeaderText = "Folio";
-                if (_dgvContracts.Columns.Contains("CustomerCode"))
-                    _dgvContracts.Columns["CustomerCode"].HeaderText = "Cód. Cliente";
-                if (_dgvContracts.Columns.Contains("LegalName"))
-                    _dgvContracts.Columns["LegalName"].HeaderText = "Razón Social";
-                if (_dgvContracts.Columns.Contains("BranchName"))
-                    _dgvContracts.Columns["BranchName"].HeaderText = "Sucursal";
-                if (_dgvContracts.Columns.Contains("ContractStatus"))
-                    _dgvContracts.Columns["ContractStatus"].HeaderText = "Estado";
-                if (_dgvContracts.Columns.Contains("ScheduledStartDate"))
-                    _dgvContracts.Columns["ScheduledStartDate"].HeaderText = "F. Inicio";
-                if (_dgvContracts.Columns.Contains("ScheduledEndDate"))
-                    _dgvContracts.Columns["ScheduledEndDate"].HeaderText = "F. Fin";
-                if (_dgvContracts.Columns.Contains("TotalAmount"))
-                {
-                    _dgvContracts.Columns["TotalAmount"].HeaderText = "Monto Total";
-                    _dgvContracts.Columns["TotalAmount"].DefaultCellStyle.Format = "C2";
-                }
-                if (_dgvContracts.Columns.Contains("DepositAmount"))
-                {
-                    _dgvContracts.Columns["DepositAmount"].HeaderText = "Depósito";
-                    _dgvContracts.Columns["DepositAmount"].DefaultCellStyle.Format = "C2";
-                }
-                if (_dgvContracts.Columns.Contains("TotalUnitsRented"))
-                    _dgvContracts.Columns["TotalUnitsRented"].HeaderText = "Unidades";
+                GridViewStyler.HideColumns(
+                    _dgvContracts,
+                    "CustomerId", "TaxId", "BranchId", "EmployeeId", "EmployeeFullName",
+                    "PaymentMethodId", "MethodName", "ContractDate", "ActualClosedDate",
+                    "DeliveryAddress", "DeliveryDistanceKm", "TransportFee", "SubtotalAmount",
+                    "DiscountAmount", "TaxAmount", "AdditionalChargesAmount", "TotalExtraSurcharges");
 
-                // Ocultar columnas secundarias para mejorar legibilidad
-                string[] hiddenCols = { "CustomerId", "TaxId", "BranchId", "EmployeeId", "EmployeeFullName", "PaymentMethodId", "MethodName", "ContractDate", "ActualClosedDate", "DeliveryAddress", "DeliveryDistanceKm", "TransportFee", "SubtotalAmount", "DiscountAmount", "TaxAmount", "AdditionalChargesAmount", "TotalExtraSurcharges" };
-                foreach (var col in hiddenCols)
-                {
-                    if (_dgvContracts.Columns.Contains(col))
-                        _dgvContracts.Columns[col].Visible = false;
-                }
+                GridViewStyler.FormatColumn(_dgvContracts, "ContractId", "ID", fillWeight: 38f);
+                GridViewStyler.FormatColumn(_dgvContracts, "ContractFolio", "Folio", fillWeight: 100f);
+                GridViewStyler.FormatColumn(_dgvContracts, "CustomerCode", "Cód. Cli.", fillWeight: 68f);
+                GridViewStyler.FormatColumn(_dgvContracts, "LegalName", "Cliente", fillWeight: 155f);
+                GridViewStyler.FormatColumn(_dgvContracts, "BranchName", "Sucursal", fillWeight: 105f);
+                GridViewStyler.FormatColumn(_dgvContracts, "ContractStatus", "Estado", fillWeight: 82f);
+                GridViewStyler.FormatColumn(_dgvContracts, "ScheduledStartDate", "Inicio", fillWeight: 78f);
+                GridViewStyler.FormatColumn(_dgvContracts, "ScheduledEndDate", "Fin", fillWeight: 78f);
+                GridViewStyler.FormatColumn(_dgvContracts, "TotalAmount", "Total", "C2", alignRight: true, fillWeight: 95f);
+                GridViewStyler.FormatColumn(_dgvContracts, "DepositAmount", "Garantía", "C2", alignRight: true, fillWeight: 85f);
+                GridViewStyler.FormatColumn(_dgvContracts, "TotalUnitsRented", "Equipos", "N0", alignRight: true, fillWeight: 58f);
+
+                UITheme.UpdateGridCount(_lblContractsCount, dt.Rows.Count, "contrato", "contratos");
             }
             catch (Exception ex)
             {
-                ErrorHandler.HandleException(ex, "Carga de Resumen de Contratos");
+                ErrorHandler.HandleException(ex, "Carga de Contratos");
             }
         }
 
         private void OnContractSelectionChanged(object? sender, EventArgs e)
         {
-            if (_dgvContracts.CurrentRow != null && _dgvContracts.CurrentRow.DataBoundItem is DataRowView rowView)
+            if (_dgvContracts.CurrentRow?.DataBoundItem is DataRowView rowView)
             {
                 int contractId = Convert.ToInt32(rowView["ContractId"]);
+                string folio = rowView["ContractFolio"]?.ToString() ?? $"#{contractId}";
+                _lblSelectedContractHeader.Text = $"Equipos incluidos en {folio}";
                 LoadContractDetails(contractId);
             }
             else
             {
                 _dgvContractDetails.DataSource = null;
+                _lblSelectedContractHeader.Text = "Equipos incluidos en el contrato seleccionado";
             }
         }
 
@@ -800,47 +830,25 @@ namespace MachineryRentalSystem.Forms.Operations
                 var dtDetails = _contractRepo.GetContractDetails(contractId);
                 _dgvContractDetails.DataSource = dtDetails;
 
-                if (_dgvContractDetails.Columns.Contains("ContractDetailId"))
-                    _dgvContractDetails.Columns["ContractDetailId"].HeaderText = "Detalle #";
-                if (_dgvContractDetails.Columns.Contains("UnitInternalCode"))
-                    _dgvContractDetails.Columns["UnitInternalCode"].HeaderText = "Código Unidad";
-                if (_dgvContractDetails.Columns.Contains("ModelName"))
-                    _dgvContractDetails.Columns["ModelName"].HeaderText = "Modelo";
-                if (_dgvContractDetails.Columns.Contains("RentalDays"))
-                    _dgvContractDetails.Columns["RentalDays"].HeaderText = "Días Renta";
-                if (_dgvContractDetails.Columns.Contains("AppliedDailyRate"))
-                {
-                    _dgvContractDetails.Columns["AppliedDailyRate"].HeaderText = "Tarifa Diaria";
-                    _dgvContractDetails.Columns["AppliedDailyRate"].DefaultCellStyle.Format = "C2";
-                }
-                if (_dgvContractDetails.Columns.Contains("StartHourMeter"))
-                {
-                    _dgvContractDetails.Columns["StartHourMeter"].HeaderText = "Horóm. Inicio";
-                    _dgvContractDetails.Columns["StartHourMeter"].DefaultCellStyle.Format = "N2";
-                }
-                if (_dgvContractDetails.Columns.Contains("EndHourMeter"))
-                {
-                    _dgvContractDetails.Columns["EndHourMeter"].HeaderText = "Horóm. Fin";
-                    _dgvContractDetails.Columns["EndHourMeter"].DefaultCellStyle.Format = "N2";
-                }
-                if (_dgvContractDetails.Columns.Contains("LineSubtotal"))
-                {
-                    _dgvContractDetails.Columns["LineSubtotal"].HeaderText = "Subtotal Línea";
-                    _dgvContractDetails.Columns["LineSubtotal"].DefaultCellStyle.Format = "C2";
-                }
-                if (_dgvContractDetails.Columns.Contains("IsReturned"))
-                    _dgvContractDetails.Columns["IsReturned"].HeaderText = "Devuelta";
+                GridViewStyler.HideColumns(
+                    _dgvContractDetails,
+                    "ContractId", "UnitId", "SerialNumber", "ModelId", "ModelCode",
+                    "PowerSource", "OperatingWeightKg", "IncludedHoursPerDay",
+                    "DispatchedFuelLiters", "LineDepositAmount");
 
-                string[] hiddenCols = { "ContractId", "UnitId", "SerialNumber", "ModelId", "ModelCode", "PowerSource", "OperatingWeightKg", "IncludedHoursPerDay", "DispatchedFuelLiters", "LineDepositAmount" };
-                foreach (var col in hiddenCols)
-                {
-                    if (_dgvContractDetails.Columns.Contains(col))
-                        _dgvContractDetails.Columns[col].Visible = false;
-                }
+                GridViewStyler.FormatColumn(_dgvContractDetails, "ContractDetailId", "#", fillWeight: 42f);
+                GridViewStyler.FormatColumn(_dgvContractDetails, "UnitInternalCode", "Unidad", fillWeight: 78f);
+                GridViewStyler.FormatColumn(_dgvContractDetails, "ModelName", "Modelo", fillWeight: 135f);
+                GridViewStyler.FormatColumn(_dgvContractDetails, "RentalDays", "Días", "N0", alignRight: true, fillWeight: 52f);
+                GridViewStyler.FormatColumn(_dgvContractDetails, "AppliedDailyRate", "Tarifa Día", "C2", alignRight: true, fillWeight: 88f);
+                GridViewStyler.FormatColumn(_dgvContractDetails, "StartHourMeter", "Horóm. Ini.", "N1", alignRight: true, fillWeight: 78f);
+                GridViewStyler.FormatColumn(_dgvContractDetails, "EndHourMeter", "Horóm. Fin", "N1", alignRight: true, fillWeight: 78f);
+                GridViewStyler.FormatColumn(_dgvContractDetails, "LineSubtotal", "Subtotal", "C2", alignRight: true, fillWeight: 92f);
+                GridViewStyler.FormatColumn(_dgvContractDetails, "IsReturned", "Devuelta", fillWeight: 65f);
             }
             catch (Exception ex)
             {
-                ErrorHandler.HandleException(ex, "Carga de Detalles de Contrato");
+                ErrorHandler.HandleException(ex, "Carga de Equipos del Contrato");
             }
         }
 

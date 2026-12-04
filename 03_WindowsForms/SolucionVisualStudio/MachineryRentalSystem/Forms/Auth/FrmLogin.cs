@@ -10,24 +10,21 @@ namespace MachineryRentalSystem.Forms.Auth
 {
     /// <summary>
     /// Formulario de autenticación institucional y selección de sucursal operativa.
-    /// Incluye acceso por credenciales y selectores rápidos para los 4 roles de demostración SQL Server.
+    /// Diseño en dos columnas: perfiles de acceso rápido a la izquierda y credenciales a la derecha.
     /// </summary>
     public sealed class FrmLogin : Form
     {
         private readonly AuthRepository _authRepo;
+        private readonly ToolTip _toolTip = new();
 
-        // Controles de Entrada
         private TextBox _txtUsername = null!;
         private TextBox _txtPassword = null!;
+        private Button _btnTogglePassword = null!;
         private ComboBox _cboBranch = null!;
         private Button _btnLogin = null!;
         private Button _btnExit = null!;
-
-        // Botones de Acceso Rápido por Rol Demo
-        private Button _btnDemoAdmin = null!;
-        private Button _btnDemoSupervisor = null!;
-        private Button _btnDemoOperator = null!;
-        private Button _btnDemoAuditor = null!;
+        private Panel _errorBanner = null!;
+        private Label _lblErrorMessage = null!;
 
         public FrmLogin(AuthRepository? authRepo = null)
         {
@@ -38,204 +35,415 @@ namespace MachineryRentalSystem.Forms.Auth
 
         private void InitializeComponent()
         {
-            Text = "Inicio de Sesión — Sistema de Renta de Maquinaria (MachineryRentalDB)";
-            Size = new Size(580, 620);
-            MinimumSize = new Size(560, 600);
+            Text = "Iniciar Sesión — Machinery Rental";
+            Size = new Size(880, 560);
+            MinimumSize = new Size(840, 540);
             StartPosition = FormStartPosition.CenterScreen;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
-            Font = new Font("Segoe UI", 9.25f, FontStyle.Regular);
-            BackColor = GridViewStyler.CorporateSurfaceLight;
+            Font = UITheme.FontBody;
+            BackColor = UITheme.CardBg;
+            UITheme.EnableDoubleBuffering(this);
 
-            // 1. Banner de Encabezado Corporativo
-            var headerPanel = new Panel
-            {
-                Dock = DockStyle.Top,
-                Height = 85,
-                BackColor = GridViewStyler.CorporateDarkNavy,
-                Padding = new Padding(24, 14, 24, 14)
-            };
-
-            var lblHeaderTitle = new Label
-            {
-                Text = "MACHINERY RENTAL SYSTEM",
-                ForeColor = Color.White,
-                Font = new Font("Segoe UI", 13.5f, FontStyle.Bold),
-                AutoSize = true,
-                Location = new Point(20, 14)
-            };
-
-            var lblHeaderSubtitle = new Label
-            {
-                Text = "Autenticación Segura y Control de Acceso por Sucursal (MachineryRentalDB)",
-                ForeColor = Color.FromArgb(200, 218, 245),
-                Font = new Font("Segoe UI", 8.75f, FontStyle.Regular),
-                AutoSize = true,
-                Location = new Point(22, 44)
-            };
-
-            headerPanel.Controls.Add(lblHeaderTitle);
-            headerPanel.Controls.Add(lblHeaderSubtitle);
-
-            // 2. Contenedor Principal Central
-            var mainContainer = new Panel
-            {
-                Dock = DockStyle.Fill,
-                Padding = new Padding(26, 18, 26, 18)
-            };
-
-            // Grupo de Credenciales
-            var grpCredentials = new GroupBox
-            {
-                Text = "Credenciales del Operador",
-                Dock = DockStyle.Top,
-                Height = 215,
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-                ForeColor = GridViewStyler.CorporateDarkNavy,
-                Padding = new Padding(16, 12, 16, 12)
-            };
-
-            var layoutCredentials = new TableLayoutPanel
+            var rootLayout = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
                 ColumnCount = 2,
-                RowCount = 3,
-                Padding = new Padding(6)
+                RowCount = 1,
+                Margin = new Padding(0),
+                Padding = new Padding(0)
             };
-            layoutCredentials.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 32f));
-            layoutCredentials.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 68f));
+            rootLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 390f));
+            rootLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            rootLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
-            var lblUser = new Label
-            {
-                Text = "Usuario:",
-                AutoSize = true,
-                Anchor = AnchorStyles.Left,
-                Font = new Font("Segoe UI", 9.25f, FontStyle.Regular),
-                ForeColor = Color.FromArgb(33, 37, 41)
-            };
-            _txtUsername = new TextBox
-            {
-                Dock = DockStyle.Fill,
-                Font = new Font("Segoe UI", 9.75f, FontStyle.Regular),
-                Text = "admin_roberto"
-            };
+            rootLayout.Controls.Add(BuildLeftBrandAndProfilesPanel(), 0, 0);
+            rootLayout.Controls.Add(BuildRightCredentialsPanel(), 1, 0);
 
-            var lblPass = new Label
-            {
-                Text = "Contraseña:",
-                AutoSize = true,
-                Anchor = AnchorStyles.Left,
-                Font = new Font("Segoe UI", 9.25f, FontStyle.Regular),
-                ForeColor = Color.FromArgb(33, 37, 41)
-            };
-            _txtPassword = new TextBox
+            Controls.Add(rootLayout);
+
+            AcceptButton = _btnLogin;
+            CancelButton = _btnExit;
+        }
+
+        private Panel BuildLeftBrandAndProfilesPanel()
+        {
+            var left = new Panel
             {
                 Dock = DockStyle.Fill,
-                Font = new Font("Segoe UI", 9.75f, FontStyle.Regular),
-                UseSystemPasswordChar = true,
-                Text = "Admin2026*"
+                BackColor = UITheme.SidebarBg,
+                Padding = new Padding(26, 26, 26, 22)
             };
-            _txtPassword.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) PerformLogin(); };
 
-            var lblBranch = new Label
-            {
-                Text = "Sucursal:",
-                AutoSize = true,
-                Anchor = AnchorStyles.Left,
-                Font = new Font("Segoe UI", 9.25f, FontStyle.Regular),
-                ForeColor = Color.FromArgb(33, 37, 41)
-            };
-            _cboBranch = new ComboBox
+            var stack = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
-                DropDownStyle = ComboBoxStyle.DropDownList,
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Regular)
+                ColumnCount = 1,
+                RowCount = 6,
+                BackColor = Color.Transparent
             };
+            stack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            stack.RowStyles.Add(new RowStyle(SizeType.Absolute, 24f));  // Tag
+            stack.RowStyles.Add(new RowStyle(SizeType.Absolute, 36f));  // Brand title
+            stack.RowStyles.Add(new RowStyle(SizeType.Absolute, 42f));  // Description
+            stack.RowStyles.Add(new RowStyle(SizeType.Absolute, 28f));  // Section label
+            stack.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));  // 4 quick role cards
+            stack.RowStyles.Add(new RowStyle(SizeType.Absolute, 26f));  // Footer note
 
-            layoutCredentials.Controls.Add(lblUser, 0, 0);
-            layoutCredentials.Controls.Add(_txtUsername, 1, 0);
-            layoutCredentials.Controls.Add(lblPass, 0, 1);
-            layoutCredentials.Controls.Add(_txtPassword, 1, 1);
-            layoutCredentials.Controls.Add(lblBranch, 0, 2);
-            layoutCredentials.Controls.Add(_cboBranch, 1, 2);
-
-            grpCredentials.Controls.Add(layoutCredentials);
-
-            // Botonera de Inicio y Salida
-            var actionPanel = new FlowLayoutPanel
+            var lblTag = new Label
             {
-                Dock = DockStyle.Top,
-                Height = 52,
-                FlowDirection = FlowDirection.RightToLeft,
-                Padding = new Padding(0, 8, 0, 8)
+                Text = "PANEL OPERATIVO INTERNO",
+                ForeColor = UITheme.AccentAmber,
+                Font = new Font("Segoe UI", 8f, FontStyle.Bold),
+                Dock = DockStyle.Fill,
+                TextAlign = ContentAlignment.BottomLeft
             };
 
-            _btnLogin = GridViewStyler.CreateActionButton("Iniciar Sesión", GridViewStyler.CorporatePrimaryBlue, 150, 36);
-            _btnLogin.Click += (s, e) => PerformLogin();
-
-            _btnExit = GridViewStyler.CreateActionButton("Salir", Color.FromArgb(108, 117, 125), 110, 36);
-            _btnExit.Click += (s, e) => { DialogResult = DialogResult.Cancel; Close(); };
-
-            actionPanel.Controls.Add(_btnLogin);
-            actionPanel.Controls.Add(_btnExit);
-
-            // Grupo de Acceso Rápido para Demostración de Roles
-            var grpDemo = new GroupBox
+            var lblBrand = new Label
             {
-                Text = "Perfiles de Acceso Rápido (Evaluación por Roles)",
-                Dock = DockStyle.Top,
-                Height = 180,
-                Font = new Font("Segoe UI", 9.25f, FontStyle.Bold),
-                ForeColor = GridViewStyler.CorporateDarkNavy,
-                Padding = new Padding(14, 10, 14, 10)
+                Text = "Machinery Rental",
+                ForeColor = Color.White,
+                Font = new Font("Segoe UI", 18f, FontStyle.Bold),
+                Dock = DockStyle.Fill,
+                TextAlign = ContentAlignment.MiddleLeft
             };
 
-            var layoutDemo = new TableLayoutPanel
+            var lblDesc = new Label
+            {
+                Text = "Gestión integral de flota pesada y ligera, contratos de renta, inspecciones y taller.",
+                ForeColor = UITheme.SidebarMuted,
+                Font = new Font("Segoe UI", 8.75f, FontStyle.Regular),
+                Dock = DockStyle.Fill,
+                TextAlign = ContentAlignment.TopLeft
+            };
+
+            var lblQuickTitle = new Label
+            {
+                Text = "ACCESO RÁPIDO POR PERFIL (1 CLIC)",
+                ForeColor = UITheme.SidebarMuted,
+                Font = new Font("Segoe UI", 7.75f, FontStyle.Bold),
+                Dock = DockStyle.Fill,
+                TextAlign = ContentAlignment.BottomLeft,
+                Padding = new Padding(0, 0, 0, 4)
+            };
+
+            var cardsTable = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 1,
+                RowCount = 4,
+                BackColor = Color.Transparent,
+                Padding = new Padding(0, 4, 0, 4)
+            };
+            cardsTable.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            for (int i = 0; i < 4; i++)
+                cardsTable.RowStyles.Add(new RowStyle(SizeType.Percent, 25f));
+
+            cardsTable.Controls.Add(
+                CreateProfileCard(
+                    "Administrador General",
+                    "admin_roberto · Control total, bajas y configuración",
+                    UITheme.AccentIndigo,
+                    () => ExecuteDemoLogin("admin_roberto", "Admin2026*", 1)), 0, 0);
+
+            cardsTable.Controls.Add(
+                CreateProfileCard(
+                    "Supervisor de Sucursal",
+                    "sup_patricia · Contratos, cancelaciones y ajustes ±25%",
+                    UITheme.Primary,
+                    () => ExecuteDemoLogin("sup_patricia", "Super2026*", 2)), 0, 1);
+
+            cardsTable.Controls.Add(
+                CreateProfileCard(
+                    "Operador de Mostrador y Patio",
+                    "op_hector · Rentas, devoluciones, clientes y taller",
+                    UITheme.Success,
+                    () => ExecuteDemoLogin("op_hector", "Opera2026*", 1)), 0, 2);
+
+            cardsTable.Controls.Add(
+                CreateProfileCard(
+                    "Auditor (Sólo Lectura)",
+                    "aud_ernesto · Reportes, bitácoras y exportación CSV",
+                    UITheme.SidebarMuted,
+                    () => ExecuteDemoLogin("aud_ernesto", "Audit2026*", 1)), 0, 3);
+
+            var lblFooter = new Label
+            {
+                Text = "Sistema Métrico SI (kg, m, L, km, h) · Moneda MXN",
+                ForeColor = UITheme.SidebarDisabled,
+                Font = new Font("Segoe UI", 7.75f, FontStyle.Regular),
+                Dock = DockStyle.Fill,
+                TextAlign = ContentAlignment.BottomLeft
+            };
+
+            stack.Controls.Add(lblTag, 0, 0);
+            stack.Controls.Add(lblBrand, 0, 1);
+            stack.Controls.Add(lblDesc, 0, 2);
+            stack.Controls.Add(lblQuickTitle, 0, 3);
+            stack.Controls.Add(cardsTable, 0, 4);
+            stack.Controls.Add(lblFooter, 0, 5);
+
+            left.Controls.Add(stack);
+            return left;
+        }
+
+        private Panel CreateProfileCard(string roleTitle, string description, Color accentColor, Action onClick)
+        {
+            var card = new Panel
+            {
+                Dock = DockStyle.Fill,
+                BackColor = UITheme.SidebarSurface,
+                Margin = new Padding(0, 4, 0, 4),
+                Cursor = Cursors.Hand
+            };
+
+            var stripe = new Panel
+            {
+                Dock = DockStyle.Left,
+                Width = 4,
+                BackColor = accentColor,
+                Cursor = Cursors.Hand
+            };
+
+            var inner = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
                 ColumnCount = 2,
                 RowCount = 2,
-                Padding = new Padding(4)
+                BackColor = UITheme.SidebarSurface,
+                Padding = new Padding(12, 8, 10, 8),
+                Cursor = Cursors.Hand
             };
-            layoutDemo.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
-            layoutDemo.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
-            layoutDemo.RowStyles.Add(new RowStyle(SizeType.Percent, 50f));
-            layoutDemo.RowStyles.Add(new RowStyle(SizeType.Percent, 50f));
+            inner.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            inner.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 22f));
+            inner.RowStyles.Add(new RowStyle(SizeType.Percent, 52f));
+            inner.RowStyles.Add(new RowStyle(SizeType.Percent, 48f));
 
-            _btnDemoAdmin = GridViewStyler.CreateActionButton("Demo Admin (Role_Admin)", GridViewStyler.CorporateDarkNavy, 240, 44);
-            _btnDemoAdmin.Dock = DockStyle.Fill;
-            _btnDemoAdmin.Click += (s, e) => ExecuteDemoLogin("admin_roberto", "Admin2026*", 1);
+            var lblTitle = new Label
+            {
+                Text = roleTitle,
+                ForeColor = Color.White,
+                Font = new Font("Segoe UI", 9.25f, FontStyle.Bold),
+                Dock = DockStyle.Fill,
+                TextAlign = ContentAlignment.BottomLeft,
+                AutoEllipsis = true,
+                Cursor = Cursors.Hand
+            };
 
-            _btnDemoSupervisor = GridViewStyler.CreateActionButton("Demo Supervisor (Role_Supervisor)", GridViewStyler.CorporatePrimaryBlue, 240, 44);
-            _btnDemoSupervisor.Dock = DockStyle.Fill;
-            _btnDemoSupervisor.Click += (s, e) => ExecuteDemoLogin("sup_patricia", "Super2026*", 2);
+            var lblSub = new Label
+            {
+                Text = description,
+                ForeColor = UITheme.SidebarMuted,
+                Font = new Font("Segoe UI", 7.75f, FontStyle.Regular),
+                Dock = DockStyle.Fill,
+                TextAlign = ContentAlignment.TopLeft,
+                AutoEllipsis = true,
+                Cursor = Cursors.Hand
+            };
 
-            _btnDemoOperator = GridViewStyler.CreateActionButton("Demo Operador (Role_Operator)", GridViewStyler.CorporateSuccessGreen, 240, 44);
-            _btnDemoOperator.Dock = DockStyle.Fill;
-            _btnDemoOperator.Click += (s, e) => ExecuteDemoLogin("op_hector", "Opera2026*", 1);
+            var lblArrow = new Label
+            {
+                Text = "→",
+                ForeColor = UITheme.SidebarMuted,
+                Font = new Font("Segoe UI", 11f, FontStyle.Bold),
+                Dock = DockStyle.Fill,
+                TextAlign = ContentAlignment.MiddleRight,
+                Cursor = Cursors.Hand
+            };
 
-            _btnDemoAuditor = GridViewStyler.CreateActionButton("Demo Auditor (Role_ReadOnly)", Color.FromArgb(75, 85, 99), 240, 44);
-            _btnDemoAuditor.Dock = DockStyle.Fill;
-            _btnDemoAuditor.Click += (s, e) => ExecuteDemoLogin("aud_ernesto", "Audit2026*", 1);
+            inner.Controls.Add(lblTitle, 0, 0);
+            inner.Controls.Add(lblSub, 0, 1);
+            inner.Controls.Add(lblArrow, 1, 0);
+            inner.SetRowSpan(lblArrow, 2);
 
-            layoutDemo.Controls.Add(_btnDemoAdmin, 0, 0);
-            layoutDemo.Controls.Add(_btnDemoSupervisor, 1, 0);
-            layoutDemo.Controls.Add(_btnDemoOperator, 0, 1);
-            layoutDemo.Controls.Add(_btnDemoAuditor, 1, 1);
+            card.Controls.Add(inner);
+            card.Controls.Add(stripe);
 
-            grpDemo.Controls.Add(layoutDemo);
+            void SetHover(bool hover)
+            {
+                Color bg = hover ? UITheme.SidebarHover : UITheme.SidebarSurface;
+                card.BackColor = bg;
+                inner.BackColor = bg;
+                lblArrow.ForeColor = hover ? UITheme.AccentAmber : UITheme.SidebarMuted;
+            }
 
-            // Agregar al contenedor principal en orden
-            mainContainer.Controls.Add(grpDemo);
-            mainContainer.Controls.Add(actionPanel);
-            mainContainer.Controls.Add(grpCredentials);
+            Control[] targets = { card, stripe, inner, lblTitle, lblSub, lblArrow };
+            foreach (var c in targets)
+            {
+                c.Click += (_, _) => onClick();
+                c.MouseEnter += (_, _) => SetHover(true);
+                c.MouseLeave += (_, _) => SetHover(false);
+            }
 
-            Controls.Add(mainContainer);
-            Controls.Add(headerPanel);
+            _toolTip.SetToolTip(card, $"Iniciar sesión automáticamente como {roleTitle}");
+            return card;
+        }
 
-            AcceptButton = _btnLogin;
-            CancelButton = _btnExit;
+        private Panel BuildRightCredentialsPanel()
+        {
+            var right = new Panel
+            {
+                Dock = DockStyle.Fill,
+                BackColor = UITheme.CardBg,
+                Padding = new Padding(38, 34, 38, 28)
+            };
+
+            var layout = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 1,
+                RowCount = 9,
+                BackColor = Color.Transparent
+            };
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 34f));  // Title
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 34f));  // Subtitle
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 48f));  // Inline Error Banner
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 64f));  // Username
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 64f));  // Password
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 64f));  // Branch
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 18f));  // Spacer
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 44f));  // Login button
+            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));  // Bottom actions
+
+            var lblTitle = new Label
+            {
+                Text = "Iniciar Sesión",
+                ForeColor = UITheme.TextPrimary,
+                Font = new Font("Segoe UI", 16f, FontStyle.Bold),
+                Dock = DockStyle.Fill,
+                TextAlign = ContentAlignment.MiddleLeft
+            };
+
+            var lblSubtitle = new Label
+            {
+                Text = "Ingresa tus credenciales corporativas y elige tu sucursal operativa.",
+                ForeColor = UITheme.TextSecondary,
+                Font = UITheme.FontPageSubtitle,
+                Dock = DockStyle.Fill,
+                TextAlign = ContentAlignment.TopLeft
+            };
+
+            _errorBanner = UITheme.CreateBanner(string.Empty, BannerKind.Danger, out _lblErrorMessage, height: 40);
+            _errorBanner.Dock = DockStyle.Fill;
+            _errorBanner.Visible = false;
+
+            // Usuario
+            _txtUsername = new TextBox
+            {
+                Font = new Font("Segoe UI", 10.5f, FontStyle.Regular),
+                PlaceholderText = "Ej. admin_roberto",
+                Text = "admin_roberto"
+            };
+            _txtUsername.TextChanged += (_, _) => HideInlineError();
+            var userField = UITheme.CreateStackedField("Usuario", _txtUsername, required: true, height: 58);
+
+            // Contraseña con botón mostrar/ocultar
+            var passWrapper = new TableLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                Height = 32,
+                ColumnCount = 2,
+                RowCount = 1,
+                Margin = new Padding(0),
+                Padding = new Padding(0)
+            };
+            passWrapper.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            passWrapper.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 82f));
+
+            _txtPassword = new TextBox
+            {
+                Dock = DockStyle.Fill,
+                Font = new Font("Segoe UI", 10.5f, FontStyle.Regular),
+                UseSystemPasswordChar = true,
+                PlaceholderText = "Ingresa tu contraseña",
+                Text = "Admin2026*"
+            };
+            _txtPassword.TextChanged += (_, _) => HideInlineError();
+            _txtPassword.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) PerformLogin(); };
+
+            _btnTogglePassword = UITheme.CreateSecondaryButton("Mostrar", 76, 26, _toolTip, "Mostrar u ocultar la contraseña");
+            _btnTogglePassword.Dock = DockStyle.Fill;
+            _btnTogglePassword.Margin = new Padding(6, 0, 0, 0);
+            _btnTogglePassword.Font = new Font("Segoe UI", 8.25f, FontStyle.Bold);
+            _btnTogglePassword.Click += (_, _) =>
+            {
+                _txtPassword.UseSystemPasswordChar = !_txtPassword.UseSystemPasswordChar;
+                _btnTogglePassword.Text = _txtPassword.UseSystemPasswordChar ? "Mostrar" : "Ocultar";
+            };
+
+            passWrapper.Controls.Add(_txtPassword, 0, 0);
+            passWrapper.Controls.Add(_btnTogglePassword, 1, 0);
+
+            var passField = UITheme.CreateStackedField("Contraseña", passWrapper, required: true, height: 58);
+
+            // Sucursal
+            _cboBranch = new ComboBox
+            {
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                Font = new Font("Segoe UI", 10f, FontStyle.Regular)
+            };
+            var branchField = UITheme.CreateStackedField("Sucursal operativa", _cboBranch, required: true, height: 58);
+
+            // Botón principal
+            _btnLogin = UITheme.CreatePrimaryButton("Entrar al Panel", 200, 40, _toolTip, "Autenticarse y abrir el panel operativo");
+            _btnLogin.Dock = DockStyle.Fill;
+            _btnLogin.Font = new Font("Segoe UI", 10.25f, FontStyle.Bold);
+            _btnLogin.Margin = new Padding(0);
+            _btnLogin.Click += (_, _) => PerformLogin();
+
+            // Fila inferior
+            var bottomRow = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 2,
+                RowCount = 1,
+                Padding = new Padding(0, 12, 0, 0)
+            };
+            bottomRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            bottomRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 110f));
+
+            var lblHint = new Label
+            {
+                Text = "Tip: También puedes hacer clic en cualquier perfil de la izquierda para probar los permisos de cada rol.",
+                ForeColor = UITheme.TextMuted,
+                Font = UITheme.FontSmall,
+                Dock = DockStyle.Fill,
+                TextAlign = ContentAlignment.BottomLeft
+            };
+
+            _btnExit = UITheme.CreateSecondaryButton("Salir", 100, 34);
+            _btnExit.Anchor = AnchorStyles.Bottom | AnchorStyles.Right;
+            _btnExit.Click += (_, _) => { DialogResult = DialogResult.Cancel; Close(); };
+
+            bottomRow.Controls.Add(lblHint, 0, 0);
+            bottomRow.Controls.Add(_btnExit, 1, 0);
+
+            layout.Controls.Add(lblTitle, 0, 0);
+            layout.Controls.Add(lblSubtitle, 0, 1);
+            layout.Controls.Add(_errorBanner, 0, 2);
+            layout.Controls.Add(userField, 0, 3);
+            layout.Controls.Add(passField, 0, 4);
+            layout.Controls.Add(branchField, 0, 5);
+            layout.Controls.Add(new Panel { Dock = DockStyle.Fill }, 0, 6);
+            layout.Controls.Add(_btnLogin, 0, 7);
+            layout.Controls.Add(bottomRow, 0, 8);
+
+            right.Controls.Add(layout);
+            return right;
+        }
+
+        private void ShowInlineError(string message)
+        {
+            _lblErrorMessage.Text = message;
+            _errorBanner.Visible = true;
+        }
+
+        private void HideInlineError()
+        {
+            if (_errorBanner != null && _errorBanner.Visible)
+                _errorBanner.Visible = false;
         }
 
         private void LoadBranches()
@@ -243,9 +451,7 @@ namespace MachineryRentalSystem.Forms.Auth
             try
             {
                 var dt = _authRepo.GetActiveBranchesForLogin();
-                _cboBranch.DataSource = dt;
-                _cboBranch.DisplayMember = "BranchName";
-                _cboBranch.ValueMember = "BranchId";
+                UITheme.BindCombo(_cboBranch, dt, "BranchName", "BranchId");
 
                 if (dt.Rows.Count > 0)
                 {
@@ -260,12 +466,13 @@ namespace MachineryRentalSystem.Forms.Auth
 
         private void PerformLogin()
         {
+            HideInlineError();
             string username = _txtUsername.Text.Trim();
             string password = _txtPassword.Text;
 
             if (!ValidationHelper.IsNotEmpty(username))
             {
-                ErrorHandler.ShowWarning("Ingrese el nombre de usuario.", "Validación de Acceso");
+                ShowInlineError("Ingresa tu nombre de usuario para continuar.");
                 _txtUsername.Focus();
                 return;
             }
@@ -277,6 +484,9 @@ namespace MachineryRentalSystem.Forms.Auth
             try
             {
                 Cursor = Cursors.WaitCursor;
+                _btnLogin.Enabled = false;
+                _btnLogin.Text = "Verificando acceso...";
+
                 bool success = _authRepo.AuthenticateUser(username, password, branchId, out string errorMessage);
 
                 if (success)
@@ -286,22 +496,22 @@ namespace MachineryRentalSystem.Forms.Auth
                 }
                 else
                 {
-                    ErrorHandler.ShowWarning(
-                        string.IsNullOrWhiteSpace(errorMessage)
-                            ? "Usuario o contraseña inválidos, o usuario no habilitado para la sucursal seleccionada."
-                            : errorMessage,
-                        "Acceso Denegado");
+                    ShowInlineError(string.IsNullOrWhiteSpace(errorMessage)
+                        ? "Usuario o contraseña incorrectos para la sucursal seleccionada."
+                        : errorMessage);
                     _txtPassword.SelectAll();
                     _txtPassword.Focus();
                 }
             }
             catch (Exception ex)
             {
-                ErrorHandler.HandleException(ex, "Proceso de Autenticación");
+                ErrorHandler.HandleException(ex, "Inicio de Sesión");
             }
             finally
             {
                 Cursor = Cursors.Default;
+                _btnLogin.Enabled = true;
+                _btnLogin.Text = "Entrar al Panel";
             }
         }
 
@@ -310,7 +520,6 @@ namespace MachineryRentalSystem.Forms.Auth
             _txtUsername.Text = username;
             _txtPassword.Text = password;
 
-            // Seleccionar la sucursal sugerida si está disponible
             for (int i = 0; i < _cboBranch.Items.Count; i++)
             {
                 if (_cboBranch.Items[i] is DataRowView drv && Convert.ToInt32(drv["BranchId"]) == branchId)

@@ -1,7 +1,6 @@
 using System;
 using System.Data;
 using System.Drawing;
-using System.Globalization;
 using System.Windows.Forms;
 using MachineryRentalSystem.Data;
 using MachineryRentalSystem.Data.Repositories;
@@ -11,45 +10,46 @@ using MachineryRentalSystem.Utils.Helpers;
 namespace MachineryRentalSystem.Forms.Operations
 {
     /// <summary>
-    /// Formulario operativo y administrativo para la cancelación transaccional de contratos de renta
-    /// (usp_RentalContractCancel) y el ajuste controlado de tarifas diarias/horarias (±25%) o baja técnica
-    /// definitiva de unidades (usp_MachineryRateOrDecommissionAdjust).
+    /// Módulo de supervisión para cancelación de contratos con liberación automática de flota,
+    /// ajuste controlado de tarifas (±25%) con previsualización en vivo y bajas técnicas definitivas.
     /// </summary>
     public sealed class FrmContractCancellationAndAdjustments : Form
     {
-        private static readonly CultureInfo EsMxCulture = new("es-MX");
-
         private readonly RentalContractRepository _contractRepo;
         private readonly MachineryRepository _machineryRepo;
         private readonly RentalTransactionService _transactionService;
+        private readonly ToolTip _toolTip = new();
 
-        // TabControl Principal
         private TabControl _tabControl = null!;
         private TabPage _tabCancellation = null!;
         private TabPage _tabAdjustments = null!;
 
-        // --- CONTROLES TAB 1: CANCELACIÓN TRANSACCIONAL DE CONTRATOS ---
+        // Tab 1: Cancelación de contratos
         private TextBox _txtSearchContracts = null!;
         private Button _btnRefreshContracts = null!;
         private DataGridView _dgvCancellableContracts = null!;
+        private Label _lblCancellableCount = null!;
         private TextBox _txtSelectedContractInfo = null!;
         private TextBox _txtCancellationReason = null!;
         private Button _btnExecuteCancellation = null!;
 
-        // --- CONTROLES TAB 2: AJUSTE DE TARIFAS (±25%) Y BAJA TÉCNICA ---
+        // Tab 2: Ajuste de tarifas (±25%) y baja técnica
         private RadioButton _rdoRateAdjust = null!;
         private RadioButton _rdoDecommission = null!;
+        private Panel _pnlRateControls = null!;
+        private Panel _pnlDecommissionControls = null!;
         private ComboBox _cboModel = null!;
         private Label _lblCurrentRates = null!;
         private Label _lblAllowedRateRange = null!;
         private NumericUpDown _nudNewDailyRate = null!;
         private NumericUpDown _nudNewHourlyRate = null!;
+        private Panel _deltaBanner = null!;
+        private Label _lblDeltaStatus = null!;
         private ComboBox _cboUnit = null!;
         private TextBox _txtJustificationReason = null!;
         private Button _btnApplyAdjustment = null!;
         private DataGridView _dgvAuditHistory = null!;
 
-        // Valores en memoria del modelo seleccionado para validación de rango ±25%
         private decimal _currentDailyRate;
         private decimal _currentHourlyRate;
 
@@ -71,63 +71,47 @@ namespace MachineryRentalSystem.Forms.Operations
 
         private void InitializeComponent()
         {
-            Text = "Cancelación de Contratos, Ajuste de Tarifas (±25%) y Bajas Técnicas — MachineryRentalDB";
-            Size = new Size(1250, 800);
-            MinimumSize = new Size(1050, 700);
-            StartPosition = FormStartPosition.CenterParent;
-            Font = new Font("Segoe UI", 9.25f, FontStyle.Regular);
-            BackColor = GridViewStyler.CorporateSurfaceLight;
+            UITheme.ConfigureModuleForm(
+                this,
+                "Cancelaciones, Ajustes de Tarifa y Bajas Técnicas",
+                new Size(1280, 820),
+                new Size(1060, 700));
 
-            // 1. Encabezado Corporativo
-            var headerPanel = new Panel
+            var headerPanel = UITheme.CreateModuleHeader(
+                "Cancelaciones, Ajustes de Tarifa y Bajas Técnicas",
+                "Operaciones de supervisión con registro automático en bitácora de auditoría y control de variación arancelaria (±25%).",
+                badgeText: "Supervisión y Control",
+                badgeBackColor: UITheme.WarningTint,
+                badgeForeColor: UITheme.Warning);
+
+            var readOnlyBanner = UITheme.CreateReadOnlyNoticeBanner();
+
+            var bodyWrap = new Panel
             {
-                Dock = DockStyle.Top,
-                Height = 65,
-                BackColor = GridViewStyler.CorporateDarkNavy,
-                Padding = new Padding(20, 10, 20, 10)
+                Dock = DockStyle.Fill,
+                Padding = new Padding(16, 10, 16, 14),
+                BackColor = UITheme.CanvasBg
             };
 
-            var lblTitle = new Label
-            {
-                Text = "Cancelación de Contratos, Ajuste de Tarifas (±25%) y Bajas Técnicas",
-                ForeColor = Color.White,
-                Font = new Font("Segoe UI", 13.5f, FontStyle.Bold),
-                AutoSize = true,
-                Location = new Point(16, 8)
-            };
-
-            var lblSubtitle = new Label
-            {
-                Text = "Módulo transaccional de supervisión: liberación de equipo en cancelación y auditoría estricta de cambios arancelarios",
-                ForeColor = Color.FromArgb(200, 215, 235),
-                Font = new Font("Segoe UI", 8.75f, FontStyle.Regular),
-                AutoSize = true,
-                Location = new Point(18, 35)
-            };
-
-            headerPanel.Controls.Add(lblTitle);
-            headerPanel.Controls.Add(lblSubtitle);
-
-            // 2. TabControl con 2 Pestañas Especializadas
             _tabControl = new TabControl
             {
                 Dock = DockStyle.Fill,
                 Padding = new Point(16, 8),
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold)
+                Font = UITheme.FontCardTitle
             };
 
             _tabCancellation = new TabPage
             {
-                Text = "  Cancelación Transaccional de Contratos (usp_RentalContractCancel)  ",
-                BackColor = Color.White,
-                Padding = new Padding(12)
+                Text = "Cancelación de Contratos",
+                BackColor = UITheme.CanvasBg,
+                Padding = new Padding(8)
             };
 
             _tabAdjustments = new TabPage
             {
-                Text = "  Ajuste de Tarifas (±25%) y Baja Técnica Definitiva (usp_MachineryRateOrDecommissionAdjust)  ",
-                BackColor = Color.White,
-                Padding = new Padding(12)
+                Text = "Ajuste de Tarifas (±25%) y Baja Técnica",
+                BackColor = UITheme.CanvasBg,
+                Padding = new Padding(8)
             };
 
             BuildCancellationTab();
@@ -136,130 +120,352 @@ namespace MachineryRentalSystem.Forms.Operations
             _tabControl.TabPages.Add(_tabCancellation);
             _tabControl.TabPages.Add(_tabAdjustments);
 
-            Controls.Add(_tabControl);
+            bodyWrap.Controls.Add(_tabControl);
+
+            Controls.Add(bodyWrap);
+            if (readOnlyBanner != null) Controls.Add(readOnlyBanner);
             Controls.Add(headerPanel);
         }
 
-        #region TAB 1: Cancelación Transaccional de Contratos
-
         private void BuildCancellationTab()
         {
-            var split = new SplitContainer
-            {
-                Dock = DockStyle.Fill,
-                Orientation = Orientation.Vertical,
-                SplitterDistance = 750,
-                Padding = new Padding(0)
-            };
+            var split = UITheme.CreateSplitContainer(
+                Orientation.Vertical,
+                initialDistance: 740,
+                fixedPanel: FixedPanel.Panel2,
+                fixedPanel2Size: 430);
 
-            // Panel Izquierdo: Grilla de Contratos Cancelables y Filtros
-            var pnlLeft = new Panel { Dock = DockStyle.Fill };
-
-            var grpContracts = new GroupBox
-            {
-                Text = "Contratos de Renta Activos o en Borrador Disponibles para Cancelación",
-                Dock = DockStyle.Fill,
-                Font = new Font("Segoe UI", 9.25f, FontStyle.Bold),
-                Padding = new Padding(10)
-            };
+            var leftCard = UITheme.CreateCard(
+                "Contratos Cancelables (Activos o en Borrador)",
+                out var leftBody,
+                subtitle: "Selecciona el contrato que deseas cancelar para revisar su resumen a la derecha.",
+                bodyPadding: new Padding(12, 8, 12, 0));
 
             var pnlFilterBar = new FlowLayoutPanel
             {
                 Dock = DockStyle.Top,
-                Height = 38,
-                FlowDirection = FlowDirection.LeftToRight
+                Height = 42,
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents = false,
+                Padding = new Padding(0, 2, 0, 4)
             };
 
-            pnlFilterBar.Controls.Add(new Label { Text = "Buscar Contrato:", AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(4, 7, 4, 4), Font = new Font("Segoe UI", 9f, FontStyle.Regular) });
-            _txtSearchContracts = new TextBox { Width = 220, Margin = new Padding(4, 4, 10, 4), Font = new Font("Segoe UI", 9f, FontStyle.Regular) };
-            _txtSearchContracts.TextChanged += (s, e) => LoadCancellableContracts();
-            pnlFilterBar.Controls.Add(_txtSearchContracts);
+            _txtSearchContracts = UITheme.CreateSearchBox("Buscar por folio o cliente...", 250);
+            _txtSearchContracts.TextChanged += (_, _) => LoadCancellableContracts();
 
-            _btnRefreshContracts = GridViewStyler.CreateActionButton("Actualizar", GridViewStyler.CorporatePrimaryBlue, 110, 28);
-            _btnRefreshContracts.Click += (s, e) => LoadCancellableContracts();
-            pnlFilterBar.Controls.Add(_btnRefreshContracts);
+            _btnRefreshContracts = UITheme.CreatePrimaryButton("Actualizar", 96, 30);
+            _btnRefreshContracts.Margin = new Padding(0, 2, 0, 0);
+            _btnRefreshContracts.Click += (_, _) => LoadCancellableContracts();
+
+            pnlFilterBar.Controls.AddRange(new Control[] { _txtSearchContracts, _btnRefreshContracts });
 
             _dgvCancellableContracts = new DataGridView { Dock = DockStyle.Fill };
             GridViewStyler.ApplyCorporateStyle(_dgvCancellableContracts, readOnly: true);
             _dgvCancellableContracts.SelectionChanged += OnCancellableContractSelectionChanged;
 
-            grpContracts.Controls.Add(_dgvCancellableContracts);
-            grpContracts.Controls.Add(pnlFilterBar);
-            pnlLeft.Controls.Add(grpContracts);
+            var footer = UITheme.CreateGridFooter(out _lblCancellableCount);
 
-            // Panel Derecho: Panel de Confirmación, Motivo y Botón de Ejecución
-            var pnlRight = new Panel { Dock = DockStyle.Fill, Padding = new Padding(8, 0, 0, 0) };
+            leftBody.Controls.Add(_dgvCancellableContracts);
+            leftBody.Controls.Add(footer);
+            leftBody.Controls.Add(pnlFilterBar);
+            split.Panel1.Controls.Add(leftCard);
 
-            var grpAction = new GroupBox
-            {
-                Text = "Ejecución de Cancelación y Liberación de Maquinaria",
-                Dock = DockStyle.Fill,
-                Font = new Font("Segoe UI", 9.25f, FontStyle.Bold),
-                Padding = new Padding(12)
-            };
+            // Panel derecho
+            var rightCard = UITheme.CreateCard(
+                "Confirmación de Cancelación",
+                out var rightBody,
+                subtitle: "Todas las máquinas asignadas volverán automáticamente a Disponible en Patio.",
+                accentColor: UITheme.Danger,
+                bodyPadding: new Padding(14, 12, 14, 14));
 
             var tlpAction = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
                 ColumnCount = 1,
                 RowCount = 5,
-                Font = new Font("Segoe UI", 9f, FontStyle.Regular)
+                BackColor = Color.Transparent
             };
-            tlpAction.RowStyles.Add(new RowStyle(SizeType.Absolute, 110f)); // Info del contrato
-            tlpAction.RowStyles.Add(new RowStyle(SizeType.Absolute, 30f));  // Etiqueta motivo
-            tlpAction.RowStyles.Add(new RowStyle(SizeType.Absolute, 90f));  // TextBox motivo
-            tlpAction.RowStyles.Add(new RowStyle(SizeType.Absolute, 50f));  // Botón cancelar
-            tlpAction.RowStyles.Add(new RowStyle(SizeType.Percent, 100f)); // Espacio / nota legal
+            tlpAction.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            tlpAction.RowStyles.Add(new RowStyle(SizeType.Absolute, 108f));
+            tlpAction.RowStyles.Add(new RowStyle(SizeType.Absolute, 26f));
+            tlpAction.RowStyles.Add(new RowStyle(SizeType.Absolute, 96f));
+            tlpAction.RowStyles.Add(new RowStyle(SizeType.Absolute, 48f));
+            tlpAction.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
             _txtSelectedContractInfo = new TextBox
             {
                 Dock = DockStyle.Fill,
                 Multiline = true,
                 ReadOnly = true,
-                BackColor = Color.FromArgb(245, 248, 252),
-                Font = new Font("Segoe UI", 9f, FontStyle.Regular),
-                Text = "Seleccione un contrato de la grilla para visualizar su resumen y habilitar la cancelación."
+                BackColor = UITheme.SubtleBg,
+                ForeColor = UITheme.TextPrimary,
+                Font = UITheme.FontBody,
+                Text = "Selecciona un contrato de la lista para ver su resumen."
             };
-            tlpAction.Controls.Add(_txtSelectedContractInfo, 0, 0);
 
-            tlpAction.Controls.Add(new Label
-            {
-                Text = "Motivo de Cancelación Obligatorio (Auditoría AuditLogs):",
-                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
-                Anchor = AnchorStyles.Left,
-                AutoSize = true
-            }, 0, 1);
+            var lblReason = UITheme.CreateFieldLabel("Motivo de cancelación (obligatorio para auditoría)", required: true);
+            lblReason.Dock = DockStyle.Bottom;
 
             _txtCancellationReason = new TextBox
             {
                 Dock = DockStyle.Fill,
                 Multiline = true,
                 MaxLength = 250,
-                Text = "Cancelación solicitada por el cliente antes del inicio de obra sin afectación física"
+                ScrollBars = ScrollBars.Vertical,
+                PlaceholderText = "Ej. Cancelación solicitada por el cliente previo a despacho de equipos..."
             };
-            tlpAction.Controls.Add(_txtCancellationReason, 0, 2);
 
-            _btnExecuteCancellation = GridViewStyler.CreateActionButton("Ejecutar Cancelación y Liberar Maquinaria", GridViewStyler.CorporateDangerRed, 340, 36);
+            _btnExecuteCancellation = UITheme.CreateDangerButton("Cancelar Contrato y Liberar Equipos", 300, 38);
+            _btnExecuteCancellation.Dock = DockStyle.Fill;
+            _btnExecuteCancellation.Margin = new Padding(0, 6, 0, 4);
             _btnExecuteCancellation.Click += OnExecuteCancellationClicked;
-            tlpAction.Controls.Add(_btnExecuteCancellation, 0, 3);
 
-            var pnlNotice = new Panel { Dock = DockStyle.Fill, Padding = new Padding(4) };
-            var lblNotice = new Label
+            var policyBanner = UITheme.CreateBanner(
+                "Reglas automáticas:\n• Los equipos asociados regresan a estado Disponible en Patio.\n• El motivo queda registrado en la bitácora inmutable de auditoría.\n• No se pueden cancelar contratos que ya tengan devoluciones registradas.",
+                BannerKind.Neutral,
+                out var lblPolicy,
+                height: 110);
+            lblPolicy.Font = UITheme.FontSmall;
+            policyBanner.Dock = DockStyle.Top;
+            policyBanner.Margin = new Padding(0, 10, 0, 0);
+
+            tlpAction.Controls.Add(_txtSelectedContractInfo, 0, 0);
+            tlpAction.Controls.Add(lblReason, 0, 1);
+            tlpAction.Controls.Add(_txtCancellationReason, 0, 2);
+            tlpAction.Controls.Add(_btnExecuteCancellation, 0, 3);
+            tlpAction.Controls.Add(policyBanner, 0, 4);
+
+            rightBody.Controls.Add(tlpAction);
+            split.Panel2.Controls.Add(rightCard);
+            _tabCancellation.Controls.Add(split);
+        }
+
+        private void BuildAdjustmentsTab()
+        {
+            var split = UITheme.CreateSplitContainer(
+                Orientation.Vertical,
+                initialDistance: 560,
+                panel1Ratio: 0.47);
+
+            var leftCard = UITheme.CreateCard(
+                "Ajuste Tarifario o Baja Técnica",
+                out var leftBody,
+                subtitle: "Elige el tipo de operación. Todo cambio requiere dictamen y queda auditado.",
+                accentColor: UITheme.WarningAccent,
+                bodyPadding: new Padding(14, 12, 14, 14));
+
+            var leftScroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = UITheme.CardBg };
+
+            // Selector de modo
+            var modeBox = new Panel
+            {
+                Dock = DockStyle.Top,
+                Height = 46,
+                BackColor = UITheme.SubtleBg,
+                Padding = new Padding(12, 8, 12, 8),
+                Margin = new Padding(0, 0, 0, 10)
+            };
+            var modeFlow = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, WrapContents = false };
+            _rdoRateAdjust = new RadioButton { Text = "Ajuste de tarifas (±25%)", Checked = true, AutoSize = true, Font = UITheme.FontBodyBold, ForeColor = UITheme.Primary, Margin = new Padding(0, 4, 24, 0) };
+            _rdoDecommission = new RadioButton { Text = "Baja técnica definitiva de unidad", AutoSize = true, Font = UITheme.FontBodyBold, ForeColor = UITheme.Danger, Margin = new Padding(0, 4, 0, 0) };
+            _rdoRateAdjust.CheckedChanged += OnActionTypeChanged;
+            _rdoDecommission.CheckedChanged += OnActionTypeChanged;
+            modeFlow.Controls.Add(_rdoRateAdjust);
+            modeFlow.Controls.Add(_rdoDecommission);
+            modeBox.Controls.Add(modeFlow);
+
+            // Panel 1: Controles de Ajuste de Tarifas
+            _pnlRateControls = new Panel
+            {
+                Dock = DockStyle.Top,
+                Height = 258,
+                Padding = new Padding(0, 6, 0, 6)
+            };
+
+            var tlpRates = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
-                Text = "Nota de Seguridad:\n\n• La cancelación revierte todas las unidades asignadas a estado 'AVAILABLE'.\n• Registra automáticamente un evento de tipo 'CANCELLATION' en AuditLogs.\n• Si el contrato ya posee inspecciones de devolución registradas o está completado, la base de datos abortará la transacción con error THROW 50031.",
-                Font = new Font("Segoe UI", 8.25f, FontStyle.Italic),
-                ForeColor = Color.FromArgb(90, 100, 115)
+                ColumnCount = 2,
+                RowCount = 5,
+                BackColor = Color.Transparent
             };
-            pnlNotice.Controls.Add(lblNotice);
-            tlpAction.Controls.Add(pnlNotice, 0, 4);
+            tlpRates.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+            tlpRates.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+            tlpRates.RowStyles.Add(new RowStyle(SizeType.Absolute, 52f)); // Modelo
+            tlpRates.RowStyles.Add(new RowStyle(SizeType.Absolute, 42f)); // Tarifas actuales y rango
+            tlpRates.RowStyles.Add(new RowStyle(SizeType.Absolute, 36f)); // Atajos rápidos -10/-5/+5/+10%
+            tlpRates.RowStyles.Add(new RowStyle(SizeType.Absolute, 54f)); // Nueva diaria | Nueva horaria
+            tlpRates.RowStyles.Add(new RowStyle(SizeType.Absolute, 38f)); // Banner validación delta
 
-            grpAction.Controls.Add(tlpAction);
-            pnlRight.Controls.Add(grpAction);
+            _cboModel = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
+            _cboModel.SelectedIndexChanged += OnModelChanged;
+            var modelField = UITheme.CreateStackedField("Modelo a ajustar", _cboModel, required: true);
+            tlpRates.Controls.Add(modelField, 0, 0);
+            tlpRates.SetColumnSpan(modelField, 2);
 
-            split.Panel1.Controls.Add(pnlLeft);
-            split.Panel2.Controls.Add(pnlRight);
-            _tabCancellation.Controls.Add(split);
+            var currentInfoWrap = new Panel { Dock = DockStyle.Fill, Padding = new Padding(4, 2, 4, 2) };
+            _lblCurrentRates = new Label { Text = "Tarifa actual: —", Dock = DockStyle.Top, Height = 19, Font = UITheme.FontLabel, ForeColor = UITheme.TextPrimary };
+            _lblAllowedRateRange = new Label { Text = "Rango autorizado (±25%): —", Dock = DockStyle.Top, Height = 18, Font = UITheme.FontSmall, ForeColor = UITheme.TextSecondary };
+            currentInfoWrap.Controls.Add(_lblAllowedRateRange);
+            currentInfoWrap.Controls.Add(_lblCurrentRates);
+            tlpRates.Controls.Add(currentInfoWrap, 0, 1);
+            tlpRates.SetColumnSpan(currentInfoWrap, 2);
+
+            var presetFlow = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Padding = new Padding(2, 2, 0, 0) };
+            presetFlow.Controls.Add(new Label { Text = "Ajuste rápido:", AutoSize = true, Font = UITheme.FontSmall, ForeColor = UITheme.TextMuted, Margin = new Padding(2, 6, 6, 0) });
+            foreach (decimal pct in new[] { -10m, -5m, 5m, 10m })
+            {
+                decimal capturedPct = pct;
+                string label = pct > 0 ? $"+{pct:0}%" : $"{pct:0}%";
+                var btnPreset = UITheme.CreateSecondaryButton(label, 58, 26, _toolTip, $"Aplicar variación de {label} sobre las tarifas actuales");
+                btnPreset.Margin = new Padding(2, 1, 4, 0);
+                btnPreset.Font = new Font("Segoe UI", 8.25f, FontStyle.Bold);
+                btnPreset.Click += (_, _) => ApplyRatePreset(capturedPct);
+                presetFlow.Controls.Add(btnPreset);
+            }
+            tlpRates.Controls.Add(presetFlow, 0, 2);
+            tlpRates.SetColumnSpan(presetFlow, 2);
+
+            _nudNewDailyRate = new NumericUpDown { Minimum = 1m, Maximum = 1000000m, DecimalPlaces = 2, Increment = 100m, ThousandsSeparator = true };
+            _nudNewHourlyRate = new NumericUpDown { Minimum = 1m, Maximum = 100000m, DecimalPlaces = 2, Increment = 25m, ThousandsSeparator = true };
+            _nudNewDailyRate.ValueChanged += (_, _) => UpdateRateDeltaFeedback();
+            _nudNewHourlyRate.ValueChanged += (_, _) => UpdateRateDeltaFeedback();
+
+            tlpRates.Controls.Add(UITheme.CreateStackedField("Nueva tarifa diaria ($ MXN)", _nudNewDailyRate, required: true), 0, 3);
+            tlpRates.Controls.Add(UITheme.CreateStackedField("Nueva tarifa horaria ($ MXN)", _nudNewHourlyRate, required: true), 1, 3);
+
+            _deltaBanner = UITheme.CreateBanner("Sin variación respecto a la tarifa vigente.", BannerKind.Neutral, out _lblDeltaStatus, height: 34);
+            _deltaBanner.Dock = DockStyle.Fill;
+            _deltaBanner.Margin = new Padding(4, 2, 4, 2);
+            tlpRates.Controls.Add(_deltaBanner, 0, 4);
+            tlpRates.SetColumnSpan(_deltaBanner, 2);
+
+            _pnlRateControls.Controls.Add(tlpRates);
+
+            // Panel 2: Controles de Baja Técnica
+            _pnlDecommissionControls = new Panel
+            {
+                Dock = DockStyle.Top,
+                Height = 128,
+                Visible = false,
+                Padding = new Padding(0, 6, 0, 6)
+            };
+            _cboUnit = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
+            var unitField = UITheme.CreateStackedField("Unidad física a dar de baja definitiva", _cboUnit, required: true);
+            unitField.Dock = DockStyle.Top;
+
+            var decommWarn = UITheme.CreateBanner(
+                "Atención: La unidad pasará a estado Baja Técnica, quedará inactiva y no podrá volver a rentarse.",
+                BannerKind.Danger,
+                out _,
+                height: 46);
+            decommWarn.Dock = DockStyle.Top;
+            decommWarn.Margin = new Padding(4, 8, 4, 0);
+
+            _pnlDecommissionControls.Controls.Add(decommWarn);
+            _pnlDecommissionControls.Controls.Add(unitField);
+
+            // Justificación y botón común
+            var reasonWrap = new Panel { Dock = DockStyle.Top, Height = 108, Padding = new Padding(4, 6, 4, 6) };
+            var lblJust = UITheme.CreateFieldLabel("Dictamen / justificación obligatoria", required: true);
+            lblJust.Dock = DockStyle.Top;
+            _txtJustificationReason = new TextBox
+            {
+                Dock = DockStyle.Fill,
+                Multiline = true,
+                MaxLength = 250,
+                ScrollBars = ScrollBars.Vertical,
+                PlaceholderText = "Ej. Ajuste trimestral autorizado por gerencia o dictamen de fin de vida útil..."
+            };
+            reasonWrap.Controls.Add(_txtJustificationReason);
+            reasonWrap.Controls.Add(lblJust);
+
+            _btnApplyAdjustment = UITheme.CreateSuccessButton("Aplicar Ajuste de Tarifa", 260, 38);
+            _btnApplyAdjustment.Click += OnApplyAdjustmentClicked;
+            var applyWrap = UITheme.CreateActionGrid(1, _btnApplyAdjustment);
+
+            leftScroll.Controls.Add(applyWrap);
+            leftScroll.Controls.Add(reasonWrap);
+            leftScroll.Controls.Add(_pnlDecommissionControls);
+            leftScroll.Controls.Add(_pnlRateControls);
+            leftScroll.Controls.Add(modeBox);
+            leftBody.Controls.Add(leftScroll);
+
+            // Panel derecho: Bitácora reciente
+            var rightCard = UITheme.CreateCard(
+                "Últimos Ajustes y Cancelaciones Registrados",
+                out var rightBody,
+                subtitle: "Historial inmutable de auditoría para trazabilidad de decisiones.",
+                bodyPadding: new Padding(12, 8, 12, 10));
+
+            _dgvAuditHistory = new DataGridView { Dock = DockStyle.Fill };
+            GridViewStyler.ApplyCorporateStyle(_dgvAuditHistory, readOnly: true);
+            rightBody.Controls.Add(_dgvAuditHistory);
+
+            split.Panel1.Controls.Add(leftCard);
+            split.Panel2.Controls.Add(rightCard);
+            _tabAdjustments.Controls.Add(split);
+        }
+
+        private void ApplyRatePreset(decimal pctDelta)
+        {
+            if (_currentDailyRate <= 0m) return;
+            decimal factor = 1m + (pctDelta / 100m);
+            _nudNewDailyRate.Value = Math.Clamp(Math.Round(_currentDailyRate * factor, 2), _nudNewDailyRate.Minimum, _nudNewDailyRate.Maximum);
+            if (_currentHourlyRate > 0m)
+                _nudNewHourlyRate.Value = Math.Clamp(Math.Round(_currentHourlyRate * factor, 2), _nudNewHourlyRate.Minimum, _nudNewHourlyRate.Maximum);
+            UpdateRateDeltaFeedback();
+        }
+
+        private void UpdateRateDeltaFeedback()
+        {
+            if (_deltaBanner == null || _currentDailyRate <= 0m) return;
+
+            decimal deltaPct = ((_nudNewDailyRate.Value - _currentDailyRate) / _currentDailyRate) * 100m;
+            bool isValid = Math.Abs(deltaPct) <= 25.00m;
+            string sign = deltaPct > 0m ? "+" : string.Empty;
+
+            if (Math.Abs(deltaPct) < 0.01m)
+            {
+                _deltaBanner.BackColor = UITheme.SubtleBg;
+                _lblDeltaStatus.ForeColor = UITheme.TextSecondary;
+                _lblDeltaStatus.Text = "Sin cambios en tarifa diaria respecto al valor vigente.";
+                if (_deltaBanner.Controls.Count > 1) _deltaBanner.Controls[1].BackColor = UITheme.BorderStrong;
+            }
+            else if (isValid)
+            {
+                _deltaBanner.BackColor = UITheme.SuccessTint;
+                _lblDeltaStatus.ForeColor = UITheme.Success;
+                _lblDeltaStatus.Text = $"✓ Variación: {sign}{deltaPct:N1}% — Dentro del margen autorizado (±25%).";
+                if (_deltaBanner.Controls.Count > 1) _deltaBanner.Controls[1].BackColor = UITheme.Success;
+            }
+            else
+            {
+                _deltaBanner.BackColor = UITheme.DangerTint;
+                _lblDeltaStatus.ForeColor = UITheme.Danger;
+                _lblDeltaStatus.Text = $"⚠ Variación: {sign}{deltaPct:N1}% — Excede el límite permitido de ±25%.";
+                if (_deltaBanner.Controls.Count > 1) _deltaBanner.Controls[1].BackColor = UITheme.Danger;
+            }
+        }
+
+        private void OnActionTypeChanged(object? sender, EventArgs e)
+        {
+            bool isRateAdjust = _rdoRateAdjust.Checked;
+            _pnlRateControls.Visible = isRateAdjust;
+            _pnlDecommissionControls.Visible = !isRateAdjust;
+
+            if (isRateAdjust)
+            {
+                _btnApplyAdjustment.Text = "Aplicar Ajuste de Tarifa";
+                _btnApplyAdjustment.BackColor = UITheme.Success;
+                _btnApplyAdjustment.FlatAppearance.MouseOverBackColor = UITheme.SuccessHover;
+            }
+            else
+            {
+                _btnApplyAdjustment.Text = "Confirmar Baja Técnica Definitiva";
+                _btnApplyAdjustment.BackColor = UITheme.Danger;
+                _btnApplyAdjustment.FlatAppearance.MouseOverBackColor = UITheme.DangerHover;
+            }
         }
 
         private void LoadCancellableContracts()
@@ -269,37 +475,29 @@ namespace MachineryRentalSystem.Forms.Operations
                 string? search = _txtSearchContracts.Text.Trim();
                 int? branchId = SessionContext.CurrentBranchId > 0 ? SessionContext.CurrentBranchId : null;
 
-                // Solo contratos Active o Draft son cancelables
                 var dt = _contractRepo.GetContractsSummary(branchId, null, null, null, search);
-
                 var view = dt.DefaultView;
                 view.RowFilter = "ContractStatus IN ('Active', 'Draft')";
                 var dtFiltered = view.ToTable();
 
                 _dgvCancellableContracts.DataSource = dtFiltered;
 
-                if (_dgvCancellableContracts.Columns.Contains("ContractId"))
-                    _dgvCancellableContracts.Columns["ContractId"].HeaderText = "ID";
-                if (_dgvCancellableContracts.Columns.Contains("ContractFolio"))
-                    _dgvCancellableContracts.Columns["ContractFolio"].HeaderText = "Folio Contrato";
-                if (_dgvCancellableContracts.Columns.Contains("LegalName"))
-                    _dgvCancellableContracts.Columns["LegalName"].HeaderText = "Cliente";
-                if (_dgvCancellableContracts.Columns.Contains("ContractStatus"))
-                    _dgvCancellableContracts.Columns["ContractStatus"].HeaderText = "Estado";
-                if (_dgvCancellableContracts.Columns.Contains("TotalAmount"))
-                {
-                    _dgvCancellableContracts.Columns["TotalAmount"].HeaderText = "Total";
-                    _dgvCancellableContracts.Columns["TotalAmount"].DefaultCellStyle.Format = "C2";
-                }
-                if (_dgvCancellableContracts.Columns.Contains("TotalUnitsRented"))
-                    _dgvCancellableContracts.Columns["TotalUnitsRented"].HeaderText = "Máquinas";
+                GridViewStyler.HideColumns(
+                    _dgvCancellableContracts,
+                    "CustomerId", "CustomerCode", "TaxId", "BranchId", "BranchName",
+                    "EmployeeId", "EmployeeFullName", "PaymentMethodId", "MethodName",
+                    "ContractDate", "ScheduledStartDate", "ScheduledEndDate", "ActualClosedDate",
+                    "DeliveryAddress", "DeliveryDistanceKm", "TransportFee", "DepositAmount",
+                    "SubtotalAmount", "DiscountAmount", "TaxAmount", "AdditionalChargesAmount", "TotalExtraSurcharges");
 
-                string[] hiddenCols = { "CustomerId", "CustomerCode", "TaxId", "BranchId", "BranchName", "EmployeeId", "EmployeeFullName", "PaymentMethodId", "MethodName", "ContractDate", "ScheduledStartDate", "ScheduledEndDate", "ActualClosedDate", "DeliveryAddress", "DeliveryDistanceKm", "TransportFee", "DepositAmount", "SubtotalAmount", "DiscountAmount", "TaxAmount", "AdditionalChargesAmount", "TotalExtraSurcharges" };
-                foreach (var col in hiddenCols)
-                {
-                    if (_dgvCancellableContracts.Columns.Contains(col))
-                        _dgvCancellableContracts.Columns[col].Visible = false;
-                }
+                GridViewStyler.FormatColumn(_dgvCancellableContracts, "ContractId", "ID", fillWeight: 38f);
+                GridViewStyler.FormatColumn(_dgvCancellableContracts, "ContractFolio", "Folio", fillWeight: 105f);
+                GridViewStyler.FormatColumn(_dgvCancellableContracts, "LegalName", "Cliente", fillWeight: 165f);
+                GridViewStyler.FormatColumn(_dgvCancellableContracts, "ContractStatus", "Estado", fillWeight: 85f);
+                GridViewStyler.FormatColumn(_dgvCancellableContracts, "TotalAmount", "Importe Total", "C2", alignRight: true, fillWeight: 100f);
+                GridViewStyler.FormatColumn(_dgvCancellableContracts, "TotalUnitsRented", "Equipos", "N0", alignRight: true, fillWeight: 62f);
+
+                UITheme.UpdateGridCount(_lblCancellableCount, dtFiltered.Rows.Count, "contrato cancelable", "contratos cancelables");
             }
             catch (Exception ex)
             {
@@ -309,7 +507,7 @@ namespace MachineryRentalSystem.Forms.Operations
 
         private void OnCancellableContractSelectionChanged(object? sender, EventArgs e)
         {
-            if (_dgvCancellableContracts.CurrentRow != null && _dgvCancellableContracts.CurrentRow.DataBoundItem is DataRowView rowView)
+            if (_dgvCancellableContracts.CurrentRow?.DataBoundItem is DataRowView rowView)
             {
                 int contractId = Convert.ToInt32(rowView["ContractId"]);
                 string folio = rowView["ContractFolio"]?.ToString() ?? string.Empty;
@@ -319,16 +517,16 @@ namespace MachineryRentalSystem.Forms.Operations
                 int units = Convert.ToInt32(rowView["TotalUnitsRented"]);
 
                 _txtSelectedContractInfo.Text =
-                    $"Contrato Seleccionado: #{contractId} ({folio})\r\n" +
+                    $"Contrato: {folio} (#{contractId})\r\n" +
                     $"Cliente: {customer}\r\n" +
-                    $"Estado Actual: {status} | Unidades en Renta: {units}\r\n" +
-                    $"Importe Contratado: {MetricUnitFormatter.FormatCurrency(total)}";
+                    $"Estado actual: {UITheme.TranslateStatus(status)}  ·  Equipos en renta: {units}\r\n" +
+                    $"Importe contratado: {MetricUnitFormatter.FormatCurrency(total)}";
 
                 _btnExecuteCancellation.Enabled = PermissionGuardService.CanCancelContracts();
             }
             else
             {
-                _txtSelectedContractInfo.Text = "Seleccione un contrato de la grilla para visualizar su resumen.";
+                _txtSelectedContractInfo.Text = "Selecciona un contrato de la lista para ver su resumen.";
                 _btnExecuteCancellation.Enabled = false;
             }
         }
@@ -339,19 +537,20 @@ namespace MachineryRentalSystem.Forms.Operations
             {
                 if (!PermissionGuardService.CanCancelContracts())
                 {
-                    ErrorHandler.ShowWarning("El rol actual del usuario no cuenta con privilegios para cancelar contratos de renta.");
+                    ErrorHandler.ShowWarning("Tu perfil actual no cuenta con permisos para cancelar contratos.");
                     return;
                 }
 
-                if (_dgvCancellableContracts.CurrentRow == null || _dgvCancellableContracts.CurrentRow.DataBoundItem is not DataRowView rowView)
+                if (_dgvCancellableContracts.CurrentRow?.DataBoundItem is not DataRowView rowView)
                 {
-                    ErrorHandler.ShowWarning("Debe seleccionar un contrato de la lista para cancelar.");
+                    ErrorHandler.ShowWarning("Selecciona un contrato de la lista.");
                     return;
                 }
 
                 if (string.IsNullOrWhiteSpace(_txtCancellationReason.Text))
                 {
-                    ErrorHandler.ShowWarning("Debe ingresar obligatoriamente una justificación para la cancelación.");
+                    ErrorHandler.ShowWarning("Ingresa el motivo de la cancelación para el registro de auditoría.", "Motivo Obligatorio");
+                    _txtCancellationReason.Focus();
                     return;
                 }
 
@@ -359,9 +558,8 @@ namespace MachineryRentalSystem.Forms.Operations
                 string folio = rowView["ContractFolio"]?.ToString() ?? string.Empty;
 
                 if (!ErrorHandler.ConfirmAction(
-                    $"¿Está seguro de que desea CANCELAR de forma definitiva el contrato {folio} (#{contractId})?\n\n" +
-                    "Todas las unidades de maquinaria asociadas serán liberadas a estado AVAILABLE.",
-                    "Confirmación de Cancelación Transaccional"))
+                    $"¿Confirmas CANCELAR definitivamente el contrato {folio}?\n\nTodas las máquinas asociadas volverán a estado Disponible en Patio.",
+                    "Confirmar Cancelación"))
                 {
                     return;
                 }
@@ -370,10 +568,10 @@ namespace MachineryRentalSystem.Forms.Operations
                 _transactionService.CancelContract(contractId, employeeId, _txtCancellationReason.Text.Trim());
 
                 ErrorHandler.ShowInfo(
-                    $"El contrato {folio} ha sido cancelado exitosamente.\n" +
-                    "Las unidades de maquinaria asociadas quedaron liberadas y el evento fue registrado en la bitácora de auditoría.",
-                    "Cancelación Ejecutada");
+                    $"Contrato {folio} cancelado correctamente.\nLos equipos fueron liberados y el movimiento quedó registrado en auditoría.",
+                    "Cancelación Completada");
 
+                _txtCancellationReason.Clear();
                 LoadCancellableContracts();
                 LoadAuditHistory();
             }
@@ -383,163 +581,15 @@ namespace MachineryRentalSystem.Forms.Operations
             }
         }
 
-        #endregion
-
-        #region TAB 2: Ajuste de Tarifas (±25%) y Baja Técnica Definitiva
-
-        private void BuildAdjustmentsTab()
-        {
-            var split = new SplitContainer
-            {
-                Dock = DockStyle.Fill,
-                Orientation = Orientation.Vertical,
-                SplitterDistance = 580,
-                Padding = new Padding(0)
-            };
-
-            // Panel Izquierdo: Formulario de Acción (RATE_ADJUST o DECOMMISSION)
-            var pnlFormWrap = new Panel { Dock = DockStyle.Fill };
-
-            var grpAction = new GroupBox
-            {
-                Text = "Parámetros de Ajuste de Tarifa o Baja Técnica",
-                Dock = DockStyle.Fill,
-                Font = new Font("Segoe UI", 9.25f, FontStyle.Bold),
-                Padding = new Padding(12)
-            };
-
-            var tlpInputs = new TableLayoutPanel
-            {
-                Dock = DockStyle.Fill,
-                ColumnCount = 2,
-                RowCount = 8,
-                Font = new Font("Segoe UI", 9f, FontStyle.Regular)
-            };
-            tlpInputs.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 160f));
-            tlpInputs.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-
-            for (int r = 0; r < 8; r++)
-                tlpInputs.RowStyles.Add(new RowStyle(SizeType.Absolute, 38f));
-
-            // Fila 0: Tipo de Acción
-            tlpInputs.Controls.Add(new Label { Text = "Acción a Ejecutar:", Anchor = AnchorStyles.Left, AutoSize = true, Font = new Font("Segoe UI", 9f, FontStyle.Bold) }, 0, 0);
-            var pnlRadio = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight };
-            _rdoRateAdjust = new RadioButton { Text = "Ajuste de Tarifas (±25%)", Checked = true, AutoSize = true, Margin = new Padding(0, 8, 15, 0) };
-            _rdoDecommission = new RadioButton { Text = "Baja Técnica Definitiva", AutoSize = true, Margin = new Padding(0, 8, 0, 0) };
-            _rdoRateAdjust.CheckedChanged += OnActionTypeChanged;
-            _rdoDecommission.CheckedChanged += OnActionTypeChanged;
-            pnlRadio.Controls.Add(_rdoRateAdjust);
-            pnlRadio.Controls.Add(_rdoDecommission);
-            tlpInputs.Controls.Add(pnlRadio, 1, 0);
-
-            // Fila 1: Modelo de Maquinaria
-            tlpInputs.Controls.Add(new Label { Text = "Modelo de Maquinaria:", Anchor = AnchorStyles.Left, AutoSize = true }, 0, 1);
-            _cboModel = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
-            _cboModel.SelectedIndexChanged += OnModelChanged;
-            tlpInputs.Controls.Add(_cboModel, 1, 1);
-
-            // Fila 2: Tarifas Actuales y Rango Permitido
-            tlpInputs.Controls.Add(new Label { Text = "Tarifa Actual / Rango:", Anchor = AnchorStyles.Left, AutoSize = true }, 0, 2);
-            var pnlRatesInfo = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
-            pnlRatesInfo.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
-            pnlRatesInfo.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
-            _lblCurrentRates = new Label { Text = "Diaria: $0.00 | Horaria: $0.00", AutoSize = true, Anchor = AnchorStyles.Left, ForeColor = GridViewStyler.CorporatePrimaryBlue, Font = new Font("Segoe UI", 8.5f, FontStyle.Bold) };
-            _lblAllowedRateRange = new Label { Text = "Rango permitido (±25%): $0 - $0", AutoSize = true, Anchor = AnchorStyles.Left, ForeColor = GridViewStyler.CorporateDarkNavy, Font = new Font("Segoe UI", 8.25f, FontStyle.Italic) };
-            pnlRatesInfo.Controls.Add(_lblCurrentRates, 0, 0);
-            pnlRatesInfo.Controls.Add(_lblAllowedRateRange, 1, 0);
-            tlpInputs.Controls.Add(pnlRatesInfo, 1, 2);
-
-            // Fila 3: Nueva Tarifa Diaria y Nueva Tarifa Horaria
-            tlpInputs.Controls.Add(new Label { Text = "Nueva Diaria / Horaria ($):", Anchor = AnchorStyles.Left, AutoSize = true }, 0, 3);
-            var pnlNewRates = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
-            pnlNewRates.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
-            pnlNewRates.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
-            _nudNewDailyRate = new NumericUpDown { Dock = DockStyle.Fill, Minimum = 1m, Maximum = 1000000m, DecimalPlaces = 2 };
-            _nudNewHourlyRate = new NumericUpDown { Dock = DockStyle.Fill, Minimum = 1m, Maximum = 100000m, DecimalPlaces = 2 };
-            pnlNewRates.Controls.Add(_nudNewDailyRate, 0, 0);
-            pnlNewRates.Controls.Add(_nudNewHourlyRate, 1, 0);
-            tlpInputs.Controls.Add(pnlNewRates, 1, 3);
-
-            // Fila 4: Selector de Unidad Físca (para Baja Técnica)
-            tlpInputs.Controls.Add(new Label { Text = "Unidad para Baja Técnica:", Anchor = AnchorStyles.Left, AutoSize = true }, 0, 4);
-            _cboUnit = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList, Enabled = false };
-            tlpInputs.Controls.Add(_cboUnit, 1, 4);
-
-            // Fila 5: Justificación Técnica / Dictamen de Ajuste
-            tlpInputs.Controls.Add(new Label { Text = "Dictamen / Justificación:", Anchor = AnchorStyles.Left, AutoSize = true }, 0, 5);
-            _txtJustificationReason = new TextBox
-            {
-                Dock = DockStyle.Fill,
-                MaxLength = 250,
-                Text = "Ajuste inflacionario trimestral autorizado por gerencia técnica"
-            };
-            tlpInputs.Controls.Add(_txtJustificationReason, 1, 5);
-
-            // Fila 6: Botón de Aplicación
-            var pnlApplyBtn = new Panel { Dock = DockStyle.Fill };
-            _btnApplyAdjustment = GridViewStyler.CreateActionButton("Aplicar Ajuste / Baja Técnica con Auditoría", GridViewStyler.CorporateSuccessGreen, 340, 34);
-            _btnApplyAdjustment.Click += OnApplyAdjustmentClicked;
-            pnlApplyBtn.Controls.Add(_btnApplyAdjustment);
-            tlpInputs.Controls.Add(pnlApplyBtn, 1, 6);
-
-            grpAction.Controls.Add(tlpInputs);
-            pnlFormWrap.Controls.Add(grpAction);
-
-            // Panel Derecho: Grilla de Bitácora de Auditoría en Tiempo Real
-            var pnlRight = new Panel { Dock = DockStyle.Fill, Padding = new Padding(8, 0, 0, 0) };
-
-            var grpAudit = new GroupBox
-            {
-                Text = "Bitácora Inmutable de Ajustes y Bajas Recientes (dbo.AuditLogs)",
-                Dock = DockStyle.Fill,
-                Font = new Font("Segoe UI", 9.25f, FontStyle.Bold),
-                Padding = new Padding(10)
-            };
-
-            _dgvAuditHistory = new DataGridView { Dock = DockStyle.Fill };
-            GridViewStyler.ApplyCorporateStyle(_dgvAuditHistory, readOnly: true);
-
-            grpAudit.Controls.Add(_dgvAuditHistory);
-            pnlRight.Controls.Add(grpAudit);
-
-            split.Panel1.Controls.Add(pnlFormWrap);
-            split.Panel2.Controls.Add(pnlRight);
-            _tabAdjustments.Controls.Add(split);
-        }
-
-        private void OnActionTypeChanged(object? sender, EventArgs e)
-        {
-            bool isRateAdjust = _rdoRateAdjust.Checked;
-
-            _cboModel.Enabled = isRateAdjust;
-            _nudNewDailyRate.Enabled = isRateAdjust;
-            _nudNewHourlyRate.Enabled = isRateAdjust;
-
-            _cboUnit.Enabled = !isRateAdjust;
-
-            if (isRateAdjust)
-            {
-                _btnApplyAdjustment.Text = "Aplicar Ajuste de Tarifa (usp_MachineryRateOrDecommissionAdjust)";
-                _txtJustificationReason.Text = "Ajuste inflacionario trimestral de tarifa autorizado por supervisión";
-            }
-            else
-            {
-                _btnApplyAdjustment.Text = "Ejecutar Baja Técnica Definitiva (DECOMMISSIONED)";
-                _txtJustificationReason.Text = "Baja técnica por siniestro irreparable o fin de vida útil operativa";
-            }
-        }
-
         private void LoadModelsAndUnits()
         {
             try
             {
-                // Modelos
                 var dtModels = _machineryRepo.GetMachineryModels(onlyActive: true);
                 _cboModel.DisplayMember = "ModelName";
                 _cboModel.ValueMember = "ModelId";
                 _cboModel.DataSource = dtModels;
 
-                // Unidades para baja
                 var dtUnits = _machineryRepo.SearchMachineryUnits();
                 _cboUnit.DisplayMember = "UnitInternalCode";
                 _cboUnit.ValueMember = "UnitId";
@@ -560,19 +610,20 @@ namespace MachineryRentalSystem.Forms.Operations
                     _currentDailyRate = Convert.ToDecimal(rowView["DailyRentalRate"]);
                     _currentHourlyRate = Convert.ToDecimal(rowView["HourlyRentalRate"]);
 
-                    _lblCurrentRates.Text = $"Diaria: {MetricUnitFormatter.FormatCurrency(_currentDailyRate)} | Horaria: {MetricUnitFormatter.FormatCurrency(_currentHourlyRate)}";
+                    _lblCurrentRates.Text = $"Vigente → Diaria: {MetricUnitFormatter.FormatCurrency(_currentDailyRate)}  ·  Horaria: {MetricUnitFormatter.FormatCurrency(_currentHourlyRate)}";
 
                     decimal minDaily = Math.Round(_currentDailyRate * 0.75m, 2);
                     decimal maxDaily = Math.Round(_currentDailyRate * 1.25m, 2);
-                    _lblAllowedRateRange.Text = $"Rango permitido (±25%): {MetricUnitFormatter.FormatCurrency(minDaily)} a {MetricUnitFormatter.FormatCurrency(maxDaily)}";
+                    _lblAllowedRateRange.Text = $"Rango autorizado (±25%): {MetricUnitFormatter.FormatCurrency(minDaily)} a {MetricUnitFormatter.FormatCurrency(maxDaily)}";
 
-                    _nudNewDailyRate.Value = _currentDailyRate;
-                    _nudNewHourlyRate.Value = _currentHourlyRate;
+                    _nudNewDailyRate.Value = Math.Clamp(_currentDailyRate, _nudNewDailyRate.Minimum, _nudNewDailyRate.Maximum);
+                    _nudNewHourlyRate.Value = Math.Clamp(_currentHourlyRate, _nudNewHourlyRate.Minimum, _nudNewHourlyRate.Maximum);
+                    UpdateRateDeltaFeedback();
                 }
                 catch
                 {
-                    _lblCurrentRates.Text = "Diaria: $0.00 | Horaria: $0.00";
-                    _lblAllowedRateRange.Text = "Rango: N/A";
+                    _lblCurrentRates.Text = "Tarifa actual: —";
+                    _lblAllowedRateRange.Text = "Rango autorizado: —";
                 }
             }
         }
@@ -583,13 +634,14 @@ namespace MachineryRentalSystem.Forms.Operations
             {
                 if (!PermissionGuardService.CanApproveAdjustments())
                 {
-                    ErrorHandler.ShowWarning("El usuario actual no cuenta con privilegios administrativos o de supervisión para realizar ajustes o bajas técnicas.");
+                    ErrorHandler.ShowWarning("Sólo Supervisores y Administradores pueden autorizar ajustes o bajas técnicas.");
                     return;
                 }
 
                 if (string.IsNullOrWhiteSpace(_txtJustificationReason.Text))
                 {
-                    ErrorHandler.ShowWarning("Debe ingresar obligatoriamente una justificación o dictamen técnico.");
+                    ErrorHandler.ShowWarning("Ingresa un dictamen o justificación técnica obligatoria.", "Justificación Obligatoria");
+                    _txtJustificationReason.Focus();
                     return;
                 }
 
@@ -600,7 +652,7 @@ namespace MachineryRentalSystem.Forms.Operations
                 {
                     if (_cboModel.SelectedValue == null)
                     {
-                        ErrorHandler.ShowWarning("Debe seleccionar un modelo de maquinaria.");
+                        ErrorHandler.ShowWarning("Selecciona un modelo de maquinaria.");
                         return;
                     }
 
@@ -608,17 +660,16 @@ namespace MachineryRentalSystem.Forms.Operations
                     decimal newDaily = _nudNewDailyRate.Value;
                     decimal newHourly = _nudNewHourlyRate.Value;
 
-                    // Validación del 25% antes de enviar
                     if (!ValidationHelper.IsValidRateAdjustment(_currentDailyRate, newDaily))
                     {
                         decimal deltaPct = Math.Abs((newDaily - _currentDailyRate) / _currentDailyRate) * 100m;
-                        ErrorHandler.ShowWarning($"El nuevo valor diario representa una variación de {deltaPct:N1}%, excediendo el límite del ±25.00% estipulado en la regla RN-12.");
+                        ErrorHandler.ShowWarning($"La variación diaria ({deltaPct:N1}%) supera el límite autorizado de ±25%.", "Fuera de Rango");
                         return;
                     }
 
                     if (!ErrorHandler.ConfirmAction(
-                        $"¿Confirma actualizar las tarifas del modelo con tarifa diaria {MetricUnitFormatter.FormatCurrency(newDaily)} y horaria {MetricUnitFormatter.FormatCurrency(newHourly)}?",
-                        "Confirmar Ajuste Arancelario"))
+                        $"¿Confirmas actualizar las tarifas de '{_cboModel.Text}' a:\n• Diaria: {MetricUnitFormatter.FormatCurrency(newDaily)}\n• Horaria: {MetricUnitFormatter.FormatCurrency(newHourly)}?",
+                        "Confirmar Ajuste de Tarifa"))
                     {
                         return;
                     }
@@ -632,27 +683,22 @@ namespace MachineryRentalSystem.Forms.Operations
                         unitId: null,
                         justificationReason: _txtJustificationReason.Text.Trim());
 
-                    ErrorHandler.ShowInfo(
-                        $"Tarifas del modelo actualizadas correctamente.\nEl cambio fue registrado de manera inmutable en AuditLogs.",
-                        "Ajuste de Tarifa Aplicado");
-
-                    LoadModelsAndUnits();
+                    ErrorHandler.ShowInfo("Tarifas actualizadas correctamente. El cambio quedó asentado en la bitácora de auditoría.", "Ajuste Aplicado");
                 }
                 else
                 {
-                    // DECOMMISSION
                     if (_cboUnit.SelectedValue == null)
                     {
-                        ErrorHandler.ShowWarning("Debe seleccionar la unidad de maquinaria a dar de baja definitiva.");
+                        ErrorHandler.ShowWarning("Selecciona la unidad a dar de baja definitiva.");
                         return;
                     }
 
                     int unitId = Convert.ToInt32(_cboUnit.SelectedValue);
+                    string unitCode = _cboUnit.Text;
 
                     if (!ErrorHandler.ConfirmAction(
-                        $"¿Confirma dar de BAJA TÉCNICA DEFINITIVA a la unidad #{unitId}?\n" +
-                        "La máquina pasará a estado DECOMMISSIONED, se inactivará y no podrá volver a rentarse.",
-                        "Confirmar Baja Técnica Definitiva"))
+                        $"¿Confirmas dar de BAJA TÉCNICA DEFINITIVA a la unidad {unitCode}?\n\nLa máquina quedará inactiva y no podrá volver a rentarse.",
+                        "Confirmar Baja Técnica"))
                     {
                         return;
                     }
@@ -666,13 +712,11 @@ namespace MachineryRentalSystem.Forms.Operations
                         unitId: unitId,
                         justificationReason: _txtJustificationReason.Text.Trim());
 
-                    ErrorHandler.ShowInfo(
-                        $"Unidad #{unitId} dada de baja técnica satisfactoriamente (DECOMMISSIONED).\nEvento asentado en AuditLogs y UnitStatusHistory.",
-                        "Baja Técnica Concluida");
-
-                    LoadModelsAndUnits();
+                    ErrorHandler.ShowInfo($"La unidad {unitCode} fue dada de baja técnica correctamente.", "Baja Técnica Registrada");
                 }
 
+                _txtJustificationReason.Clear();
+                LoadModelsAndUnits();
                 LoadAuditHistory();
             }
             catch (Exception ex)
@@ -685,7 +729,6 @@ namespace MachineryRentalSystem.Forms.Operations
         {
             try
             {
-                // Consultar últimos eventos de ajuste y cancelación en AuditLogs
                 const string sql = @"
                     SELECT TOP 50
                         AuditLogId,
@@ -703,39 +746,24 @@ namespace MachineryRentalSystem.Forms.Operations
                 var dt = DatabaseConnectionFactory.ExecuteDataTable(sql, CommandType.Text);
                 _dgvAuditHistory.DataSource = dt;
 
-                if (_dgvAuditHistory.Columns.Contains("AuditLogId"))
-                    _dgvAuditHistory.Columns["AuditLogId"].HeaderText = "ID";
-                if (_dgvAuditHistory.Columns.Contains("EventDateTime"))
-                    _dgvAuditHistory.Columns["EventDateTime"].HeaderText = "Fecha / Hora";
-                if (_dgvAuditHistory.Columns.Contains("OperationType"))
-                    _dgvAuditHistory.Columns["OperationType"].HeaderText = "Operación";
-                if (_dgvAuditHistory.Columns.Contains("TargetTable"))
-                    _dgvAuditHistory.Columns["TargetTable"].HeaderText = "Tabla Afectada";
-                if (_dgvAuditHistory.Columns.Contains("AffectedRecordId"))
-                    _dgvAuditHistory.Columns["AffectedRecordId"].HeaderText = "ID Registro";
-                if (_dgvAuditHistory.Columns.Contains("NewValues"))
-                    _dgvAuditHistory.Columns["NewValues"].HeaderText = "Valores / Dictamen";
-
-                if (_dgvAuditHistory.Columns.Contains("SqlLoginName"))
-                    _dgvAuditHistory.Columns["SqlLoginName"].Visible = false;
-                if (_dgvAuditHistory.Columns.Contains("OldValues"))
-                    _dgvAuditHistory.Columns["OldValues"].Visible = false;
+                GridViewStyler.HideColumns(_dgvAuditHistory, "SqlLoginName", "OldValues");
+                GridViewStyler.FormatColumn(_dgvAuditHistory, "AuditLogId", "ID", fillWeight: 38f);
+                GridViewStyler.FormatColumn(_dgvAuditHistory, "EventDateTime", "Fecha / Hora", fillWeight: 92f);
+                GridViewStyler.FormatColumn(_dgvAuditHistory, "OperationType", "Acción", fillWeight: 82f);
+                GridViewStyler.FormatColumn(_dgvAuditHistory, "TargetTable", "Módulo", fillWeight: 105f);
+                GridViewStyler.FormatColumn(_dgvAuditHistory, "AffectedRecordId", "Reg. #", fillWeight: 52f);
+                GridViewStyler.FormatColumn(_dgvAuditHistory, "NewValues", "Detalle / Dictamen", fillWeight: 185f);
             }
             catch (Exception ex)
             {
-                ErrorHandler.HandleException(ex, "Carga de Bitácora de Auditoría");
+                ErrorHandler.HandleException(ex, "Carga de Historial de Ajustes");
             }
         }
 
-        #endregion
-
         private void ApplySecurityPermissions()
         {
-            bool canCancel = PermissionGuardService.CanCancelContracts();
-            bool canAdjust = PermissionGuardService.CanApproveAdjustments();
-
-            _btnExecuteCancellation.Enabled = canCancel;
-            _btnApplyAdjustment.Enabled = canAdjust;
+            _btnExecuteCancellation.Enabled = PermissionGuardService.CanCancelContracts();
+            _btnApplyAdjustment.Enabled = PermissionGuardService.CanApproveAdjustments();
         }
     }
 }

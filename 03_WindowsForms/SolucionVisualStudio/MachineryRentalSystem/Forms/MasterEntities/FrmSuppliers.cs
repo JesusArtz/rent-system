@@ -10,21 +10,23 @@ using MachineryRentalSystem.Utils.Helpers;
 namespace MachineryRentalSystem.Forms.MasterEntities
 {
     /// <summary>
-    /// Formulario de administración y consulta de Proveedores y Talleres Mecánicos Externos.
-    /// Incluye evaluación de tiempos de entrega (LeadTimeDays) y calificación de servicio (RatingScore 1.00 a 5.00).
+    /// Administración de Proveedores de Refacciones y Talleres Mecánicos Externos.
     /// </summary>
     public sealed class FrmSuppliers : Form
     {
         private readonly SupplierRepository _supplierRepo;
         private readonly CatalogRepository _catalogRepo;
+        private readonly ToolTip _toolTip = new();
 
-        // Grilla Principal y Filtros
         private TextBox _txtSearch = null!;
         private CheckBox _chkOnlyActive = null!;
         private Button _btnSearch = null!;
+        private Button _btnExportCsv = null!;
         private DataGridView _dgvSuppliers = null!;
+        private Label _lblCount = null!;
 
-        // Controles de Edición
+        private Panel _modeBanner = null!;
+        private Label _lblModeBanner = null!;
         private TextBox _txtSupplierId = null!;
         private TextBox _txtSupplierCode = null!;
         private TextBox _txtCompanyName = null!;
@@ -36,13 +38,12 @@ namespace MachineryRentalSystem.Forms.MasterEntities
         private ComboBox _cboPaymentMethod = null!;
         private NumericUpDown _numLeadTimeDays = null!;
         private NumericUpDown _numRatingScore = null!;
+        private Label _lblRatingHint = null!;
         private CheckBox _chkIsActive = null!;
 
-        // Botonera de Acciones
         private Button _btnNew = null!;
         private Button _btnSave = null!;
         private Button _btnDeactivate = null!;
-        private Button _btnExportCsv = null!;
 
         public FrmSuppliers(SupplierRepository? supplierRepo = null, CatalogRepository? catalogRepo = null)
         {
@@ -57,55 +58,34 @@ namespace MachineryRentalSystem.Forms.MasterEntities
 
         private void InitializeComponent()
         {
-            Text = "Gestión de Proveedores y Talleres Externos — MachineryRentalDB";
-            Size = new Size(1180, 720);
-            MinimumSize = new Size(1000, 620);
-            StartPosition = FormStartPosition.CenterParent;
-            Font = new Font("Segoe UI", 9.25f, FontStyle.Regular);
-            BackColor = GridViewStyler.CorporateSurfaceLight;
+            UITheme.ConfigureModuleForm(
+                this,
+                "Proveedores y Talleres Externos",
+                new Size(1220, 740),
+                new Size(1000, 620));
 
-            // 1. Encabezado Corporativo
-            var headerPanel = new Panel
-            {
-                Dock = DockStyle.Top,
-                Height = 65,
-                BackColor = GridViewStyler.CorporateDarkNavy,
-                Padding = new Padding(20, 10, 20, 10)
-            };
+            var headerPanel = UITheme.CreateModuleHeader(
+                "Proveedores y Talleres Externos",
+                "Directorio de proveedores de maquinaria, refacciones y talleres aliados con tiempos de entrega y calificación.",
+                badgeText: "Abastecimiento");
 
-            var lblTitle = new Label
-            {
-                Text = "Gestión de Proveedores y Talleres de Servicio",
-                ForeColor = Color.White,
-                Font = new Font("Segoe UI", 13f, FontStyle.Bold),
-                AutoSize = true,
-                Location = new Point(16, 8)
-            };
+            var readOnlyBanner = UITheme.CreateReadOnlyNoticeBanner();
 
-            var lblSubtitle = new Label
-            {
-                Text = "Catálogo de proveedores de refacciones, tiempos de respuesta (Lead Time) y evaluación de calidad (1 a 5 estrellas)",
-                ForeColor = Color.FromArgb(200, 220, 245),
-                Font = new Font("Segoe UI", 8.75f, FontStyle.Regular),
-                AutoSize = true,
-                Location = new Point(18, 33)
-            };
-
-            headerPanel.Controls.Add(lblTitle);
-            headerPanel.Controls.Add(lblSubtitle);
-
-            // 2. Contenedor Dividido Principal
-            var mainSplit = new SplitContainer
+            var bodyWrap = new Panel
             {
                 Dock = DockStyle.Fill,
-                Orientation = Orientation.Vertical,
-                SplitterDistance = 700,
-                FixedPanel = FixedPanel.Panel2,
-                Padding = new Padding(10)
+                Padding = new Padding(16, 12, 16, 14),
+                BackColor = UITheme.CanvasBg
             };
 
-            // PANEL IZQUIERDO: Filtros y Grilla de Proveedores
-            var leftPanel = new Panel { Dock = DockStyle.Fill };
+            var mainSplit = UITheme.CreateSplitContainer(
+                Orientation.Vertical,
+                initialDistance: 740,
+                fixedPanel: FixedPanel.Panel2,
+                fixedPanel2Size: 420);
+
+            // IZQUIERDA: Listado
+            var listCard = UITheme.CreateCard("Directorio de Proveedores", out var leftBody, bodyPadding: new Padding(12, 8, 12, 0));
 
             var searchPanel = new FlowLayoutPanel
             {
@@ -116,208 +96,188 @@ namespace MachineryRentalSystem.Forms.MasterEntities
                 Padding = new Padding(0, 4, 0, 4)
             };
 
-            var lblSearch = new Label
-            {
-                Text = "Buscar:",
-                AutoSize = true,
-                Anchor = AnchorStyles.Left,
-                Margin = new Padding(2, 6, 4, 0),
-                Font = new Font("Segoe UI", 9.25f, FontStyle.Bold)
-            };
-
-            _txtSearch = new TextBox
-            {
-                Width = 260,
-                Anchor = AnchorStyles.Left,
-                Margin = new Padding(4, 3, 8, 3)
-            };
-            _txtSearch.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) LoadData(); };
+            _txtSearch = UITheme.CreateSearchBox("Buscar por código, razón social o RFC...", 250);
+            _txtSearch.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) LoadData(); };
 
             _chkOnlyActive = new CheckBox
             {
-                Text = "Sólo Activos",
+                Text = "Sólo activos",
                 AutoSize = true,
-                Checked = false,
-                Anchor = AnchorStyles.Left,
-                Margin = new Padding(4, 5, 8, 3)
+                Font = UITheme.FontBody,
+                Margin = new Padding(4, 7, 10, 0)
             };
-            _chkOnlyActive.CheckedChanged += (s, e) => LoadData();
+            _chkOnlyActive.CheckedChanged += (_, _) => LoadData();
 
-            _btnSearch = GridViewStyler.CreateActionButton("Filtrar", GridViewStyler.CorporatePrimaryBlue, 90, 30);
-            _btnSearch.Click += (s, e) => LoadData();
+            _btnSearch = UITheme.CreatePrimaryButton("Buscar", 86, 30);
+            _btnSearch.Margin = new Padding(2, 2, 6, 0);
+            _btnSearch.Click += (_, _) => LoadData();
 
-            searchPanel.Controls.Add(lblSearch);
-            searchPanel.Controls.Add(_txtSearch);
-            searchPanel.Controls.Add(_chkOnlyActive);
-            searchPanel.Controls.Add(_btnSearch);
+            _btnExportCsv = UITheme.CreateSecondaryButton("Exportar CSV", 112, 30);
+            _btnExportCsv.Margin = new Padding(2, 2, 0, 0);
+            _btnExportCsv.Click += (_, _) => GridViewStyler.ExportDataGridViewToCsv(_dgvSuppliers, "Proveedores_MachineryRental.csv");
+
+            searchPanel.Controls.AddRange(new Control[] { _txtSearch, _chkOnlyActive, _btnSearch, _btnExportCsv });
 
             _dgvSuppliers = new DataGridView { Dock = DockStyle.Fill };
             GridViewStyler.ApplyCorporateStyle(_dgvSuppliers, readOnly: true);
             _dgvSuppliers.SelectionChanged += DgvSuppliers_SelectionChanged;
 
-            leftPanel.Controls.Add(_dgvSuppliers);
-            leftPanel.Controls.Add(searchPanel);
-            mainSplit.Panel1.Controls.Add(leftPanel);
+            var footer = UITheme.CreateGridFooter(out _lblCount);
 
-            // PANEL DERECHO: Ficha de Edición y Botones de Acción
-            var rightPanel = new Panel
-            {
-                Dock = DockStyle.Fill,
-                AutoScroll = true,
-                Padding = new Padding(8, 0, 0, 0)
-            };
+            leftBody.Controls.Add(_dgvSuppliers);
+            leftBody.Controls.Add(footer);
+            leftBody.Controls.Add(searchPanel);
+            mainSplit.Panel1.Controls.Add(listCard);
 
-            var grpEditor = new GroupBox
-            {
-                Text = "Ficha del Proveedor",
-                Dock = DockStyle.Top,
-                Height = 440,
-                Font = new Font("Segoe UI", 9.25f, FontStyle.Bold),
-                ForeColor = GridViewStyler.CorporateDarkNavy,
-                Padding = new Padding(12)
-            };
+            // DERECHA: Ficha del proveedor
+            var editorCard = UITheme.CreateCard(
+                "Ficha del Proveedor",
+                out var rightBody,
+                subtitle: "Registra datos de contacto, tiempo de entrega y evaluación de servicio.",
+                accentColor: UITheme.Primary,
+                bodyPadding: new Padding(14, 10, 14, 12));
+
+            var rightScroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = UITheme.CardBg };
+            _modeBanner = UITheme.CreateEditorModeBanner(out _lblModeBanner);
 
             var layoutEditor = new TableLayoutPanel
             {
-                Dock = DockStyle.Fill,
-                ColumnCount = 2,
-                RowCount = 11,
-                Padding = new Padding(4)
-            };
-            layoutEditor.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 38f));
-            layoutEditor.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 62f));
-
-            var lblId = new Label { Text = "ID Proveedor:", AutoSize = true, Anchor = AnchorStyles.Left, Font = new Font("Segoe UI", 8.75f) };
-            _txtSupplierId = new TextBox { ReadOnly = true, BackColor = Color.FromArgb(235, 238, 242), Dock = DockStyle.Fill };
-
-            var lblCode = new Label { Text = "Código *:", AutoSize = true, Anchor = AnchorStyles.Left, Font = new Font("Segoe UI", 8.75f) };
-            _txtSupplierCode = new TextBox { MaxLength = 20, Dock = DockStyle.Fill };
-
-            var lblCompany = new Label { Text = "Razón Social *:", AutoSize = true, Anchor = AnchorStyles.Left, Font = new Font("Segoe UI", 8.75f) };
-            _txtCompanyName = new TextBox { MaxLength = 120, Dock = DockStyle.Fill };
-
-            var lblTaxId = new Label { Text = "RFC / Tax ID *:", AutoSize = true, Anchor = AnchorStyles.Left, Font = new Font("Segoe UI", 8.75f) };
-            _txtTaxId = new TextBox { MaxLength = 20, Dock = DockStyle.Fill };
-
-            var lblContact = new Label { Text = "Contacto *:", AutoSize = true, Anchor = AnchorStyles.Left, Font = new Font("Segoe UI", 8.75f) };
-            _txtContactName = new TextBox { MaxLength = 100, Dock = DockStyle.Fill };
-
-            var lblEmail = new Label { Text = "Correo *:", AutoSize = true, Anchor = AnchorStyles.Left, Font = new Font("Segoe UI", 8.75f) };
-            _txtEmail = new TextBox { MaxLength = 100, Dock = DockStyle.Fill };
-
-            var lblPhone = new Label { Text = "Teléfono *:", AutoSize = true, Anchor = AnchorStyles.Left, Font = new Font("Segoe UI", 8.75f) };
-            _txtPhone = new TextBox { MaxLength = 25, Dock = DockStyle.Fill };
-
-            var lblAddress = new Label { Text = "Dirección:", AutoSize = true, Anchor = AnchorStyles.Left, Font = new Font("Segoe UI", 8.75f) };
-            _txtAddressLine = new TextBox { MaxLength = 200, Dock = DockStyle.Fill };
-
-            var lblPayment = new Label { Text = "Forma de Pago:", AutoSize = true, Anchor = AnchorStyles.Left, Font = new Font("Segoe UI", 8.75f) };
-            _cboPaymentMethod = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
-
-            var lblLeadTime = new Label { Text = "Entrega (días):", AutoSize = true, Anchor = AnchorStyles.Left, Font = new Font("Segoe UI", 8.75f) };
-            _numLeadTimeDays = new NumericUpDown
-            {
-                Minimum = 0,
-                Maximum = 365,
-                DecimalPlaces = 0,
-                Increment = 1,
-                Dock = DockStyle.Fill,
-                Value = 3
-            };
-
-            var lblRating = new Label { Text = "Calificación (1-5):", AutoSize = true, Anchor = AnchorStyles.Left, Font = new Font("Segoe UI", 8.75f) };
-            _numRatingScore = new NumericUpDown
-            {
-                Minimum = 1.00m,
-                Maximum = 5.00m,
-                DecimalPlaces = 2,
-                Increment = 0.25m,
-                Dock = DockStyle.Fill,
-                Value = 5.00m
-            };
-
-            layoutEditor.Controls.Add(lblId, 0, 0);
-            layoutEditor.Controls.Add(_txtSupplierId, 1, 0);
-            layoutEditor.Controls.Add(lblCode, 0, 1);
-            layoutEditor.Controls.Add(_txtSupplierCode, 1, 1);
-            layoutEditor.Controls.Add(lblCompany, 0, 2);
-            layoutEditor.Controls.Add(_txtCompanyName, 1, 2);
-            layoutEditor.Controls.Add(lblTaxId, 0, 3);
-            layoutEditor.Controls.Add(_txtTaxId, 1, 3);
-            layoutEditor.Controls.Add(lblContact, 0, 4);
-            layoutEditor.Controls.Add(_txtContactName, 1, 4);
-            layoutEditor.Controls.Add(lblEmail, 0, 5);
-            layoutEditor.Controls.Add(_txtEmail, 1, 5);
-            layoutEditor.Controls.Add(lblPhone, 0, 6);
-            layoutEditor.Controls.Add(_txtPhone, 1, 6);
-            layoutEditor.Controls.Add(lblAddress, 0, 7);
-            layoutEditor.Controls.Add(_txtAddressLine, 1, 7);
-            layoutEditor.Controls.Add(lblPayment, 0, 8);
-            layoutEditor.Controls.Add(_cboPaymentMethod, 1, 8);
-            layoutEditor.Controls.Add(lblLeadTime, 0, 9);
-            layoutEditor.Controls.Add(_numLeadTimeDays, 1, 9);
-            layoutEditor.Controls.Add(lblRating, 0, 10);
-            layoutEditor.Controls.Add(_numRatingScore, 1, 10);
-
-            grpEditor.Controls.Add(layoutEditor);
-
-            // Panel de Acciones y Botones
-            var bottomActions = new Panel
-            {
                 Dock = DockStyle.Top,
-                Height = 180,
-                Padding = new Padding(0, 8, 0, 0)
+                Height = 520,
+                ColumnCount = 2,
+                RowCount = 15,
+                Padding = new Padding(0, 6, 4, 4)
+            };
+            layoutEditor.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 134f));
+            layoutEditor.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+
+            int[] heights = { 28, 34, 34, 34, 34, 34, 34, 34, 34, 28, 34, 34, 36, 24, 30 };
+            foreach (int h in heights)
+                layoutEditor.RowStyles.Add(new RowStyle(SizeType.Absolute, h));
+
+            var sec1 = UITheme.CreateSectionDivider("Datos Generales y Contacto");
+            layoutEditor.Controls.Add(sec1, 0, 0);
+            layoutEditor.SetColumnSpan(sec1, 2);
+
+            _txtSupplierId = new TextBox { ReadOnly = true, BackColor = UITheme.ReadOnlyBg, Dock = DockStyle.Fill, PlaceholderText = "Automático" };
+            _txtSupplierCode = new TextBox { MaxLength = 20, Dock = DockStyle.Fill, CharacterCasing = CharacterCasing.Upper, PlaceholderText = "Ej. PROV-001" };
+            _txtCompanyName = new TextBox { MaxLength = 120, Dock = DockStyle.Fill, PlaceholderText = "Nombre de la empresa o taller" };
+            _txtTaxId = new TextBox { MaxLength = 20, Dock = DockStyle.Fill, CharacterCasing = CharacterCasing.Upper, PlaceholderText = "RFC (10 a 20 caracteres)" };
+            _txtContactName = new TextBox { MaxLength = 100, Dock = DockStyle.Fill, PlaceholderText = "Ejecutivo o encargado" };
+            _txtEmail = new TextBox { MaxLength = 100, Dock = DockStyle.Fill, PlaceholderText = "ventas@proveedor.com" };
+            _txtPhone = new TextBox { MaxLength = 25, Dock = DockStyle.Fill, PlaceholderText = "Teléfono comercial" };
+            _txtAddressLine = new TextBox { MaxLength = 200, Dock = DockStyle.Fill, PlaceholderText = "Dirección de almacén o sucursal" };
+
+            layoutEditor.Controls.Add(UITheme.CreateFieldLabel("ID Proveedor:"), 0, 1);
+            layoutEditor.Controls.Add(_txtSupplierId, 1, 1);
+            layoutEditor.Controls.Add(UITheme.CreateFieldLabel("Código", required: true), 0, 2);
+            layoutEditor.Controls.Add(_txtSupplierCode, 1, 2);
+            layoutEditor.Controls.Add(UITheme.CreateFieldLabel("Razón social", required: true), 0, 3);
+            layoutEditor.Controls.Add(_txtCompanyName, 1, 3);
+            layoutEditor.Controls.Add(UITheme.CreateFieldLabel("RFC / Tax ID", required: true), 0, 4);
+            layoutEditor.Controls.Add(_txtTaxId, 1, 4);
+            layoutEditor.Controls.Add(UITheme.CreateFieldLabel("Contacto", required: true), 0, 5);
+            layoutEditor.Controls.Add(_txtContactName, 1, 5);
+            layoutEditor.Controls.Add(UITheme.CreateFieldLabel("Correo", required: true), 0, 6);
+            layoutEditor.Controls.Add(_txtEmail, 1, 6);
+            layoutEditor.Controls.Add(UITheme.CreateFieldLabel("Teléfono", required: true), 0, 7);
+            layoutEditor.Controls.Add(_txtPhone, 1, 7);
+            layoutEditor.Controls.Add(UITheme.CreateFieldLabel("Dirección:"), 0, 8);
+            layoutEditor.Controls.Add(_txtAddressLine, 1, 8);
+
+            var sec2 = UITheme.CreateSectionDivider("Condiciones y Evaluación");
+            layoutEditor.Controls.Add(sec2, 0, 9);
+            layoutEditor.SetColumnSpan(sec2, 2);
+
+            _cboPaymentMethod = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
+            _numLeadTimeDays = new NumericUpDown { Minimum = 0, Maximum = 365, DecimalPlaces = 0, Increment = 1, Dock = DockStyle.Fill, Value = 3 };
+            _numRatingScore = new NumericUpDown { Minimum = 1.00m, Maximum = 5.00m, DecimalPlaces = 2, Increment = 0.25m, Dock = DockStyle.Fill, Value = 5.00m };
+            _numRatingScore.ValueChanged += (_, _) => UpdateRatingHint();
+
+            _lblRatingHint = new Label
+            {
+                Text = "★★★★★ Excelente (5.00 / 5.00)",
+                ForeColor = UITheme.Success,
+                Font = UITheme.FontBadge,
+                Dock = DockStyle.Fill,
+                TextAlign = ContentAlignment.MiddleLeft
             };
 
             _chkIsActive = new CheckBox
             {
-                Text = "Proveedor Activo para Compras y Mantenimientos",
+                Text = "Proveedor activo para compras y mantenimiento",
                 AutoSize = true,
                 Checked = true,
-                Dock = DockStyle.Top,
-                Font = new Font("Segoe UI", 8.75f)
+                Anchor = AnchorStyles.Left,
+                Font = UITheme.FontBody
             };
 
-            var actionFlow = new FlowLayoutPanel
-            {
-                Dock = DockStyle.Top,
-                Height = 140,
-                FlowDirection = FlowDirection.TopDown,
-                WrapContents = false,
-                Padding = new Padding(0, 8, 0, 0)
-            };
+            layoutEditor.Controls.Add(UITheme.CreateFieldLabel("Forma de pago:"), 0, 10);
+            layoutEditor.Controls.Add(_cboPaymentMethod, 1, 10);
+            layoutEditor.Controls.Add(UITheme.CreateFieldLabel("Entrega (días):"), 0, 11);
+            layoutEditor.Controls.Add(_numLeadTimeDays, 1, 11);
+            layoutEditor.Controls.Add(UITheme.CreateFieldLabel("Calificación (1-5):"), 0, 12);
+            layoutEditor.Controls.Add(_numRatingScore, 1, 12);
+            layoutEditor.Controls.Add(_lblRatingHint, 1, 13);
+            layoutEditor.Controls.Add(_chkIsActive, 1, 14);
 
-            _btnNew = GridViewStyler.CreateActionButton("Nuevo / Limpiar", GridViewStyler.CorporatePrimaryBlue, 400, 30);
-            _btnNew.Click += (s, e) => ClearEditor();
+            _btnNew = UITheme.CreateSecondaryButton("+ Nuevo Proveedor", 140, 36);
+            _btnNew.Click += (_, _) => ClearEditor();
 
-            _btnSave = GridViewStyler.CreateActionButton("Guardar Proveedor", GridViewStyler.CorporateSuccessGreen, 400, 32);
+            _btnSave = UITheme.CreateSuccessButton("Guardar Proveedor", 140, 36);
             _btnSave.Click += BtnSave_Click;
 
-            _btnDeactivate = GridViewStyler.CreateActionButton("Desactivar Proveedor", GridViewStyler.CorporateDangerRed, 400, 30);
+            _btnDeactivate = UITheme.CreateDangerButton("Desactivar Proveedor", 140, 36, _toolTip, "Impide asignar nuevas órdenes a este proveedor");
             _btnDeactivate.Click += BtnDeactivate_Click;
 
-            _btnExportCsv = GridViewStyler.CreateActionButton("Exportar CSV", GridViewStyler.CorporateDarkNavy, 400, 30);
-            _btnExportCsv.Click += (s, e) => GridViewStyler.ExportDataGridViewToCsv(_dgvSuppliers, "Proveedores_MachineryRental.csv");
+            var actions = UITheme.CreateActionGrid(2, _btnNew, _btnSave, _btnDeactivate);
 
-            actionFlow.Controls.Add(_btnNew);
-            actionFlow.Controls.Add(_btnSave);
-            actionFlow.Controls.Add(_btnDeactivate);
-            actionFlow.Controls.Add(_btnExportCsv);
+            rightScroll.Controls.Add(actions);
+            rightScroll.Controls.Add(layoutEditor);
+            rightScroll.Controls.Add(_modeBanner);
+            rightBody.Controls.Add(rightScroll);
 
-            bottomActions.Controls.Add(actionFlow);
-            bottomActions.Controls.Add(_chkIsActive);
+            mainSplit.Panel2.Controls.Add(editorCard);
+            bodyWrap.Controls.Add(mainSplit);
 
-            rightPanel.Controls.Add(bottomActions);
-            rightPanel.Controls.Add(grpEditor);
-            mainSplit.Panel2.Controls.Add(rightPanel);
-
-            Controls.Add(mainSplit);
+            Controls.Add(bodyWrap);
+            if (readOnlyBanner != null) Controls.Add(readOnlyBanner);
             Controls.Add(headerPanel);
+        }
+
+        private void UpdateRatingHint()
+        {
+            if (_lblRatingHint == null) return;
+            decimal r = _numRatingScore.Value;
+            int stars = Math.Clamp((int)Math.Round(r, MidpointRounding.AwayFromZero), 1, 5);
+            string starText = new string('★', stars) + new string('☆', 5 - stars);
+
+            if (r >= 4.5m)
+            {
+                _lblRatingHint.Text = $"{starText} Excelente ({r:N2} / 5.00)";
+                _lblRatingHint.ForeColor = UITheme.Success;
+            }
+            else if (r >= 3.5m)
+            {
+                _lblRatingHint.Text = $"{starText} Confiable ({r:N2} / 5.00)";
+                _lblRatingHint.ForeColor = UITheme.Primary;
+            }
+            else if (r >= 2.5m)
+            {
+                _lblRatingHint.Text = $"{starText} Regular ({r:N2} / 5.00)";
+                _lblRatingHint.ForeColor = UITheme.Warning;
+            }
+            else
+            {
+                _lblRatingHint.Text = $"{starText} Requiere revisión ({r:N2} / 5.00)";
+                _lblRatingHint.ForeColor = UITheme.Danger;
+            }
         }
 
         private void ApplyPermissions()
         {
             PermissionGuardService.ApplyCrudPermissions(_btnSave, _btnDeactivate, allowOperatorWrite: true);
+            _btnNew.Enabled = _btnSave.Enabled;
         }
 
         private void LoadPaymentMethods()
@@ -325,9 +285,7 @@ namespace MachineryRentalSystem.Forms.MasterEntities
             try
             {
                 var dtPayments = _catalogRepo.GetPaymentMethods(onlyActive: true);
-                _cboPaymentMethod.DataSource = dtPayments;
-                _cboPaymentMethod.DisplayMember = "MethodName";
-                _cboPaymentMethod.ValueMember = "PaymentMethodId";
+                UITheme.BindCombo(_cboPaymentMethod, dtPayments, "MethodName", "PaymentMethodId");
             }
             catch (Exception ex)
             {
@@ -344,22 +302,20 @@ namespace MachineryRentalSystem.Forms.MasterEntities
                 var table = _supplierRepo.GetSuppliers(_txtSearch.Text, onlyActive);
                 _dgvSuppliers.DataSource = table;
 
-                if (_dgvSuppliers.Columns.Contains("SupplierId")) _dgvSuppliers.Columns["SupplierId"].HeaderText = "ID";
-                if (_dgvSuppliers.Columns.Contains("SupplierCode")) _dgvSuppliers.Columns["SupplierCode"].HeaderText = "Código";
-                if (_dgvSuppliers.Columns.Contains("CompanyName")) _dgvSuppliers.Columns["CompanyName"].HeaderText = "Razón Social";
-                if (_dgvSuppliers.Columns.Contains("TaxId")) _dgvSuppliers.Columns["TaxId"].HeaderText = "RFC";
-                if (_dgvSuppliers.Columns.Contains("ContactName")) _dgvSuppliers.Columns["ContactName"].HeaderText = "Contacto";
-                if (_dgvSuppliers.Columns.Contains("Phone")) _dgvSuppliers.Columns["Phone"].HeaderText = "Teléfono";
-                if (_dgvSuppliers.Columns.Contains("PaymentMethodName")) _dgvSuppliers.Columns["PaymentMethodName"].HeaderText = "Forma Pago";
-                if (_dgvSuppliers.Columns.Contains("LeadTimeDays")) _dgvSuppliers.Columns["LeadTimeDays"].HeaderText = "Entrega (días)";
-                if (_dgvSuppliers.Columns.Contains("RatingScore")) _dgvSuppliers.Columns["RatingScore"].HeaderText = "Calificación (★)";
-                if (_dgvSuppliers.Columns.Contains("IsActive")) _dgvSuppliers.Columns["IsActive"].HeaderText = "Activo";
+                GridViewStyler.HideColumns(_dgvSuppliers, "Email", "AddressLine", "PaymentMethodId", "CreatedAt");
 
-                // Ocultar columnas técnicas
-                if (_dgvSuppliers.Columns.Contains("Email")) _dgvSuppliers.Columns["Email"].Visible = false;
-                if (_dgvSuppliers.Columns.Contains("AddressLine")) _dgvSuppliers.Columns["AddressLine"].Visible = false;
-                if (_dgvSuppliers.Columns.Contains("PaymentMethodId")) _dgvSuppliers.Columns["PaymentMethodId"].Visible = false;
-                if (_dgvSuppliers.Columns.Contains("CreatedAt")) _dgvSuppliers.Columns["CreatedAt"].Visible = false;
+                GridViewStyler.FormatColumn(_dgvSuppliers, "SupplierId", "ID", fillWeight: 38f);
+                GridViewStyler.FormatColumn(_dgvSuppliers, "SupplierCode", "Código", fillWeight: 75f);
+                GridViewStyler.FormatColumn(_dgvSuppliers, "CompanyName", "Razón Social", fillWeight: 155f);
+                GridViewStyler.FormatColumn(_dgvSuppliers, "TaxId", "RFC", fillWeight: 95f);
+                GridViewStyler.FormatColumn(_dgvSuppliers, "ContactName", "Contacto", fillWeight: 110f);
+                GridViewStyler.FormatColumn(_dgvSuppliers, "Phone", "Teléfono", fillWeight: 90f);
+                GridViewStyler.FormatColumn(_dgvSuppliers, "PaymentMethodName", "Pago", fillWeight: 85f);
+                GridViewStyler.FormatColumn(_dgvSuppliers, "LeadTimeDays", "Entrega (días)", "N0", alignRight: true, fillWeight: 78f);
+                GridViewStyler.FormatColumn(_dgvSuppliers, "RatingScore", "Calif. (★)", "N2", alignRight: true, fillWeight: 68f);
+                GridViewStyler.FormatColumn(_dgvSuppliers, "IsActive", "Activo", fillWeight: 52f);
+
+                UITheme.UpdateGridCount(_lblCount, table.Rows.Count, "proveedor", "proveedores");
 
                 if (table.Rows.Count > 0)
                 {
@@ -383,15 +339,15 @@ namespace MachineryRentalSystem.Forms.MasterEntities
 
         private void DgvSuppliers_SelectionChanged(object? sender, EventArgs e)
         {
-            if (_dgvSuppliers.CurrentRow == null || _dgvSuppliers.CurrentRow.DataBoundItem == null)
-                return;
-
-            if (_dgvSuppliers.CurrentRow.DataBoundItem is DataRowView rowView)
+            if (_dgvSuppliers.CurrentRow?.DataBoundItem is DataRowView rowView)
             {
                 var row = rowView.Row;
+                string code = row["SupplierCode"].ToString() ?? string.Empty;
+                string name = row["CompanyName"].ToString() ?? string.Empty;
+
                 _txtSupplierId.Text = row["SupplierId"].ToString();
-                _txtSupplierCode.Text = row["SupplierCode"].ToString();
-                _txtCompanyName.Text = row["CompanyName"].ToString();
+                _txtSupplierCode.Text = code;
+                _txtCompanyName.Text = name;
                 _txtTaxId.Text = row["TaxId"].ToString();
                 _txtContactName.Text = row["ContactName"].ToString();
                 _txtEmail.Text = row["Email"].ToString();
@@ -407,6 +363,9 @@ namespace MachineryRentalSystem.Forms.MasterEntities
                 _numRatingScore.Value = Math.Clamp(rating, 1.00m, 5.00m);
 
                 _chkIsActive.Checked = row["IsActive"] != DBNull.Value && Convert.ToBoolean(row["IsActive"]);
+
+                UITheme.SetEditorMode(_modeBanner, _lblModeBanner, isNew: false, $"{code} · {name}");
+                UpdateRatingHint();
             }
         }
 
@@ -424,6 +383,8 @@ namespace MachineryRentalSystem.Forms.MasterEntities
             _numLeadTimeDays.Value = 3m;
             _numRatingScore.Value = 5.00m;
             _chkIsActive.Checked = true;
+            UITheme.SetEditorMode(_modeBanner, _lblModeBanner, isNew: true);
+            UpdateRatingHint();
             _txtSupplierCode.Focus();
         }
 
@@ -433,42 +394,42 @@ namespace MachineryRentalSystem.Forms.MasterEntities
             {
                 if (!ValidationHelper.IsNotEmpty(_txtSupplierCode.Text))
                 {
-                    ErrorHandler.ShowWarning("El código de proveedor es obligatorio.", "Validación de Proveedor");
+                    ErrorHandler.ShowWarning("Ingresa el código del proveedor.", "Campo Obligatorio");
                     _txtSupplierCode.Focus();
                     return;
                 }
 
                 if (!ValidationHelper.IsNotEmpty(_txtCompanyName.Text))
                 {
-                    ErrorHandler.ShowWarning("La razón social o nombre de la empresa es obligatorio.", "Validación de Proveedor");
+                    ErrorHandler.ShowWarning("Ingresa la razón social o nombre de la empresa.", "Campo Obligatorio");
                     _txtCompanyName.Focus();
                     return;
                 }
 
                 if (!ValidationHelper.IsValidTaxId(_txtTaxId.Text))
                 {
-                    ErrorHandler.ShowWarning("El RFC / Tax ID debe ser alfanumérico y tener entre 10 y 20 caracteres.", "Validación de RFC");
+                    ErrorHandler.ShowWarning("El RFC / Tax ID debe ser alfanumérico y tener entre 10 y 20 caracteres.", "Validación Fiscal");
                     _txtTaxId.Focus();
                     return;
                 }
 
                 if (!ValidationHelper.IsValidEmail(_txtEmail.Text))
                 {
-                    ErrorHandler.ShowWarning("Ingrese un correo electrónico válido (ej. ventas@proveedor.com).", "Validación de Correo");
+                    ErrorHandler.ShowWarning("Ingresa un correo electrónico válido (ej. ventas@proveedor.com).", "Validación de Correo");
                     _txtEmail.Focus();
                     return;
                 }
 
                 if (!ValidationHelper.IsNotEmpty(_txtPhone.Text))
                 {
-                    ErrorHandler.ShowWarning("El teléfono de contacto es obligatorio.", "Validación de Teléfono");
+                    ErrorHandler.ShowWarning("Ingresa un teléfono de contacto.", "Campo Obligatorio");
                     _txtPhone.Focus();
                     return;
                 }
 
                 if (!ValidationHelper.IsValidSupplierRating(_numRatingScore.Value))
                 {
-                    ErrorHandler.ShowWarning("La calificación del proveedor debe estar entre 1.00 y 5.00 estrellas.", "Validación de Calificación");
+                    ErrorHandler.ShowWarning("La calificación debe ubicarse entre 1.00 y 5.00 estrellas.", "Validación");
                     _numRatingScore.Focus();
                     return;
                 }
@@ -493,7 +454,7 @@ namespace MachineryRentalSystem.Forms.MasterEntities
                 };
 
                 int savedId = _supplierRepo.SaveSupplier(model);
-                ErrorHandler.ShowInfo($"El proveedor '{model.CompanyName}' ({model.SupplierCode}) fue guardado exitosamente con ID {savedId}.", "Proveedor Guardado");
+                ErrorHandler.ShowInfo($"El proveedor '{model.CompanyName}' ({model.SupplierCode}) se guardó correctamente (ID #{savedId}).", "Proveedor Guardado");
 
                 LoadData();
             }
@@ -509,12 +470,12 @@ namespace MachineryRentalSystem.Forms.MasterEntities
             {
                 if (!int.TryParse(_txtSupplierId.Text, out int supplierId) || supplierId <= 0)
                 {
-                    ErrorHandler.ShowWarning("Seleccione un proveedor de la lista para desactivar.", "Desactivar Proveedor");
+                    ErrorHandler.ShowWarning("Selecciona un proveedor de la lista para desactivarlo.", "Desactivar Proveedor");
                     return;
                 }
 
                 bool confirm = ErrorHandler.ConfirmAction(
-                    $"¿Está seguro de desactivar al proveedor '{_txtCompanyName.Text}'?\n\nNo podrá asociarse a nuevas órdenes de compra de refacciones mientras esté inactivo.",
+                    $"¿Deseas desactivar al proveedor '{_txtCompanyName.Text}'?\n\nNo podrá asociarse a nuevas órdenes de compra mientras esté inactivo.",
                     "Confirmar Desactivación");
 
                 if (!confirm) return;
@@ -522,13 +483,13 @@ namespace MachineryRentalSystem.Forms.MasterEntities
                 int affected = _supplierRepo.DeactivateSupplier(supplierId);
                 if (affected > 0)
                 {
-                    ErrorHandler.ShowInfo("El proveedor fue desactivado exitosamente.", "Proveedor Desactivado");
+                    ErrorHandler.ShowInfo("El proveedor fue desactivado correctamente.", "Proveedor Desactivado");
                     LoadData();
                 }
             }
             catch (Exception ex)
             {
-                ErrorHandler.HandleException(ex, "Desactivación de Proveedor");
+                ErrorHandler.HandleException(ex, "Desactivar Proveedor");
             }
         }
     }

@@ -8,15 +8,14 @@ using MachineryRentalSystem.Utils.Helpers;
 namespace MachineryRentalSystem.Forms.QueriesAndReports
 {
     /// <summary>
-    /// Formulario de consulta histórica multicriterio para contratos de renta e inspecciones de devolución.
-    /// Consume vw_RentalContractsFullSummary y vw_ReturnInspectionsWithDamages.
+    /// Consulta histórica multicriterio de contratos de renta e inspecciones de devolución.
     /// </summary>
     public sealed class FrmOperationalHistorySearch : Form
     {
         private readonly ReportRepository _reportRepo;
         private readonly CatalogRepository _catalogRepo;
+        private readonly ToolTip _toolTip = new();
 
-        // Controles de Filtrado
         private ComboBox _cboViewMode = null!;
         private DateTimePicker _dtpStartDate = null!;
         private DateTimePicker _dtpEndDate = null!;
@@ -27,10 +26,10 @@ namespace MachineryRentalSystem.Forms.QueriesAndReports
         private Button _btnClear = null!;
         private Button _btnExportCsv = null!;
 
-        // Grilla y Franja de Resumen KPI
         private DataGridView _dgvHistory = null!;
         private Label _lblTotalRecords = null!;
         private Label _lblTotalFinancialAmount = null!;
+        private Label _lblAverageAmount = null!;
 
         public FrmOperationalHistorySearch(
             ReportRepository? reportRepo = null,
@@ -46,213 +45,139 @@ namespace MachineryRentalSystem.Forms.QueriesAndReports
 
         private void InitializeComponent()
         {
-            Text = "Consulta Histórica Multicriterio de Contratos y Devoluciones — MachineryRentalDB";
-            Size = new Size(1150, 720);
-            MinimumSize = new Size(950, 600);
-            StartPosition = FormStartPosition.CenterParent;
-            Font = new Font("Segoe UI", 9.25f, FontStyle.Regular);
-            BackColor = GridViewStyler.CorporateSurfaceLight;
+            UITheme.ConfigureModuleForm(
+                this,
+                "Historial Operativo",
+                new Size(1240, 760),
+                new Size(980, 620));
 
-            // 1. Encabezado Corporativo
-            var headerPanel = new Panel
+            var headerPanel = UITheme.CreateModuleHeader(
+                "Historial Operativo de Contratos y Devoluciones",
+                "Consulta histórica por rango de fechas, sucursal, estado y búsqueda rápida por folio, cliente o unidad.",
+                badgeText: "Consulta Histórica");
+
+            var bodyWrap = new Panel
             {
-                Dock = DockStyle.Top,
-                Height = 60,
-                BackColor = GridViewStyler.CorporateDarkNavy,
-                Padding = new Padding(20, 10, 20, 10)
+                Dock = DockStyle.Fill,
+                Padding = new Padding(16, 12, 16, 14),
+                BackColor = UITheme.CanvasBg
             };
 
-            var lblTitle = new Label
-            {
-                Text = "Consulta Histórica Multicriterio de Operaciones",
-                ForeColor = Color.White,
-                Font = new Font("Segoe UI", 13.5f, FontStyle.Bold),
-                AutoSize = true,
-                Location = new Point(16, 8)
-            };
-
-            var lblSubtitle = new Label
-            {
-                Text = "Trazabilidad completa de contratos de renta emitidos e inspecciones técnicas de retorno con cálculo de daños",
-                ForeColor = Color.FromArgb(200, 215, 235),
-                Font = new Font("Segoe UI", 8.75f, FontStyle.Regular),
-                AutoSize = true,
-                Location = new Point(18, 33)
-            };
-
-            headerPanel.Controls.Add(lblTitle);
-            headerPanel.Controls.Add(lblSubtitle);
-
-            // 2. Barra de Filtros
-            var filterContainer = new GroupBox
-            {
-                Text = "Filtros de Búsqueda Multicriterio",
-                Dock = DockStyle.Top,
-                Height = 115,
-                Font = new Font("Segoe UI", 9.25f, FontStyle.Bold),
-                Padding = new Padding(10, 5, 10, 5)
-            };
+            // 1. Tarjeta de Filtros (2 filas limpias, sin recortes)
+            var filterCard = UITheme.CreateCard("Filtros de Búsqueda", out var filterBody, bodyPadding: new Padding(12, 8, 12, 8));
+            filterCard.Dock = DockStyle.Top;
+            filterCard.Height = 160;
 
             var filterLayout = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
-                ColumnCount = 5,
+                ColumnCount = 4,
                 RowCount = 2,
-                Padding = new Padding(4)
+                BackColor = Color.Transparent
             };
-            filterLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25f));
+            filterLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 28f));
             filterLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20f));
             filterLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20f));
-            filterLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20f));
-            filterLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 15f));
+            filterLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 32f));
+            filterLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 54f));
+            filterLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 54f));
 
-            // Fila 1: Modo de Vista, Fechas Desde/Hasta, Botones
-            _cboViewMode = new ComboBox
+            _cboViewMode = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
+            _cboViewMode.Items.AddRange(new object[]
             {
-                DropDownStyle = ComboBoxStyle.DropDownList,
-                Dock = DockStyle.Fill,
-                Font = new Font("Segoe UI", 9f, FontStyle.Regular)
-            };
-            _cboViewMode.Items.Add("Contratos de Renta (vw_RentalContractsFullSummary)");
-            _cboViewMode.Items.Add("Inspecciones de Devolución (vw_ReturnInspectionsWithDamages)");
+                new ComboOption("CONTRACTS", "Contratos de Renta"),
+                new ComboOption("INSPECTIONS", "Inspecciones de Devolución")
+            });
             _cboViewMode.SelectedIndex = 0;
-            _cboViewMode.SelectedIndexChanged += (s, e) => { PopulateStatusFilter(); ExecuteSearch(); };
+            _cboViewMode.SelectedIndexChanged += (_, _) => { PopulateStatusFilter(); ExecuteSearch(); };
 
-            _dtpStartDate = new DateTimePicker
-            {
-                Format = DateTimePickerFormat.Short,
-                Value = DateTime.Today.AddDays(-60),
-                Dock = DockStyle.Fill,
-                Font = new Font("Segoe UI", 9f, FontStyle.Regular)
-            };
+            _dtpStartDate = new DateTimePicker { Format = DateTimePickerFormat.Short, Value = DateTime.Today.AddDays(-60) };
+            _dtpEndDate = new DateTimePicker { Format = DateTimePickerFormat.Short, Value = DateTime.Today.AddDays(1) };
 
-            _dtpEndDate = new DateTimePicker
-            {
-                Format = DateTimePickerFormat.Short,
-                Value = DateTime.Today.AddDays(1),
-                Dock = DockStyle.Fill,
-                Font = new Font("Segoe UI", 9f, FontStyle.Regular)
-            };
+            _cboBranch = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
+            _cboStatus = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
 
-            _cboBranch = new ComboBox
-            {
-                DropDownStyle = ComboBoxStyle.DropDownList,
-                Dock = DockStyle.Fill,
-                Font = new Font("Segoe UI", 9f, FontStyle.Regular)
-            };
-
-            _btnSearch = GridViewStyler.CreateActionButton("Buscar Historial", GridViewStyler.CorporatePrimaryBlue, 130, 28);
-            _btnSearch.Click += (s, e) => ExecuteSearch();
-
-            // Fila 2: Estatus, Texto libre, Limpiar, Exportar
-            _cboStatus = new ComboBox
-            {
-                DropDownStyle = ComboBoxStyle.DropDownList,
-                Dock = DockStyle.Fill,
-                Font = new Font("Segoe UI", 9f, FontStyle.Regular)
-            };
-
-            _txtSearchText = new TextBox
-            {
-                PlaceholderText = "Folio, Razón Social, RFC o Serie...",
-                Dock = DockStyle.Fill,
-                Font = new Font("Segoe UI", 9f, FontStyle.Regular)
-            };
-            _txtSearchText.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) ExecuteSearch(); };
+            _txtSearchText = new TextBox { PlaceholderText = "Folio, razón social, RFC o unidad..." };
+            _txtSearchText.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) ExecuteSearch(); };
 
             var buttonsFlow = new FlowLayoutPanel
             {
                 Dock = DockStyle.Fill,
-                FlowDirection = FlowDirection.LeftToRight,
+                FlowDirection = FlowDirection.RightToLeft,
                 WrapContents = false,
-                Margin = new Padding(0)
+                Padding = new Padding(0, 16, 0, 0)
             };
 
-            _btnClear = GridViewStyler.CreateActionButton("Limpiar", GridViewStyler.CorporateDarkNavy, 85, 28);
-            _btnClear.Click += (s, e) => ResetFilters();
+            _btnExportCsv = UITheme.CreateSecondaryButton("Exportar CSV", 110, 30, _toolTip, "Exportar resultados a CSV");
+            _btnExportCsv.Margin = new Padding(6, 0, 0, 0);
+            _btnExportCsv.Click += (_, _) => GridViewStyler.ExportDataGridViewToCsv(_dgvHistory, "Historico_Operaciones.csv");
 
-            _btnExportCsv = GridViewStyler.CreateActionButton("Exportar CSV", GridViewStyler.CorporateSuccessGreen, 120, 28);
-            _btnExportCsv.Click += (s, e) => GridViewStyler.ExportDataGridViewToCsv(_dgvHistory, "Historico_Operaciones.csv");
+            _btnClear = UITheme.CreateSecondaryButton("Limpiar", 80, 30, _toolTip, "Restablecer filtros");
+            _btnClear.Margin = new Padding(6, 0, 0, 0);
+            _btnClear.Click += (_, _) => ResetFilters();
 
-            buttonsFlow.Controls.Add(_btnClear);
+            _btnSearch = UITheme.CreatePrimaryButton("Buscar", 92, 30);
+            _btnSearch.Margin = new Padding(0);
+            _btnSearch.Click += (_, _) => ExecuteSearch();
+
             buttonsFlow.Controls.Add(_btnExportCsv);
+            buttonsFlow.Controls.Add(_btnClear);
+            buttonsFlow.Controls.Add(_btnSearch);
 
-            // Agregar a layout
-            filterLayout.Controls.Add(new Label { Text = "Modo de Consulta:", AutoSize = true, Font = new Font("Segoe UI", 8.25f) }, 0, 0);
-            filterLayout.Controls.Add(_cboViewMode, 0, 1);
+            filterLayout.Controls.Add(UITheme.CreateStackedField("Tipo de consulta", _cboViewMode), 0, 0);
+            filterLayout.Controls.Add(UITheme.CreateStackedField("Fecha desde", _dtpStartDate), 1, 0);
+            filterLayout.Controls.Add(UITheme.CreateStackedField("Fecha hasta", _dtpEndDate), 2, 0);
+            filterLayout.Controls.Add(UITheme.CreateStackedField("Sucursal", _cboBranch), 3, 0);
 
-            filterLayout.Controls.Add(new Label { Text = "Rango de Fechas (Desde / Hasta):", AutoSize = true, Font = new Font("Segoe UI", 8.25f) }, 1, 0);
-            var dateFlow = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Margin = new Padding(0) };
-            _dtpStartDate.Width = 100;
-            _dtpEndDate.Width = 100;
-            dateFlow.Controls.Add(_dtpStartDate);
-            dateFlow.Controls.Add(_dtpEndDate);
-            filterLayout.Controls.Add(dateFlow, 1, 1);
+            filterLayout.Controls.Add(UITheme.CreateStackedField("Estado", _cboStatus), 0, 1);
+            var textField = UITheme.CreateStackedField("Búsqueda rápida", _txtSearchText);
+            filterLayout.Controls.Add(textField, 1, 1);
+            filterLayout.SetColumnSpan(textField, 2);
+            filterLayout.Controls.Add(buttonsFlow, 3, 1);
 
-            filterLayout.Controls.Add(new Label { Text = "Sucursal Operativa:", AutoSize = true, Font = new Font("Segoe UI", 8.25f) }, 2, 0);
-            filterLayout.Controls.Add(_cboBranch, 2, 1);
+            filterBody.Controls.Add(filterLayout);
 
-            filterLayout.Controls.Add(new Label { Text = "Estatus y Filtro de Texto:", AutoSize = true, Font = new Font("Segoe UI", 8.25f) }, 3, 0);
-            var filterTextFlow = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Margin = new Padding(0) };
-            _cboStatus.Width = 100;
-            _txtSearchText.Width = 135;
-            filterTextFlow.Controls.Add(_cboStatus);
-            filterTextFlow.Controls.Add(_txtSearchText);
-            filterLayout.Controls.Add(filterTextFlow, 3, 1);
-
-            filterLayout.Controls.Add(_btnSearch, 4, 0);
-            filterLayout.Controls.Add(buttonsFlow, 4, 1);
-
-            filterContainer.Controls.Add(filterLayout);
-
-            // 3. Franja KPI de Resumen
-            var kpiPanel = new Panel
+            // 2. Franja de KPIs de resumen (TableLayoutPanel seguro en High-DPI y resize)
+            var kpiRow = new TableLayoutPanel
             {
-                Dock = DockStyle.Bottom,
-                Height = 36,
-                BackColor = Color.FromArgb(232, 238, 245),
-                Padding = new Padding(16, 8, 16, 8)
+                Dock = DockStyle.Top,
+                Height = 82,
+                ColumnCount = 3,
+                RowCount = 1,
+                Padding = new Padding(0, 10, 0, 10),
+                BackColor = UITheme.CanvasBg
             };
+            kpiRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 30f));
+            kpiRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 38f));
+            kpiRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 32f));
 
-            _lblTotalRecords = new Label
-            {
-                Text = "Total de Registros: 0",
-                AutoSize = true,
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-                ForeColor = GridViewStyler.CorporateDarkNavy,
-                Location = new Point(16, 8)
-            };
+            var c1 = UITheme.CreateKpiCard("Registros Encontrados", "0", "Resultados con los filtros actuales", UITheme.Primary, out _lblTotalRecords, out _);
+            c1.Margin = new Padding(0, 0, 6, 0);
+            _lblTotalRecords.Font = new Font("Segoe UI", 13.5f, FontStyle.Bold);
 
-            _lblTotalFinancialAmount = new Label
-            {
-                Text = "Importe Acumulado: $0.00 MXN",
-                AutoSize = true,
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-                ForeColor = GridViewStyler.CorporateSuccessGreen,
-                Anchor = AnchorStyles.Right,
-                Location = new Point(780, 8)
-            };
+            var c2 = UITheme.CreateKpiCard("Importe Acumulado", "$0.00 MXN", "Suma del periodo consultado", UITheme.Success, out _lblTotalFinancialAmount, out _);
+            c2.Margin = new Padding(4, 0, 4, 0);
+            _lblTotalFinancialAmount.Font = new Font("Segoe UI", 13.5f, FontStyle.Bold);
 
-            kpiPanel.Controls.Add(_lblTotalRecords);
-            kpiPanel.Controls.Add(_lblTotalFinancialAmount);
+            var c3 = UITheme.CreateKpiCard("Promedio por Operación", "$0.00 MXN", "Ticket promedio del listado", UITheme.AccentIndigo, out _lblAverageAmount, out _);
+            c3.Margin = new Padding(6, 0, 0, 0);
+            _lblAverageAmount.Font = new Font("Segoe UI", 13.5f, FontStyle.Bold);
 
-            // 4. Grilla de Resultados
-            _dgvHistory = new DataGridView
-            {
-                Dock = DockStyle.Fill
-            };
+            kpiRow.Controls.Add(c1, 0, 0);
+            kpiRow.Controls.Add(c2, 1, 0);
+            kpiRow.Controls.Add(c3, 2, 0);
+
+            // 3. Tarjeta de resultados
+            var resultsCard = UITheme.CreateCard("Resultados de la Consulta", out var resultsBody, bodyPadding: new Padding(12, 8, 12, 10));
+            _dgvHistory = new DataGridView { Dock = DockStyle.Fill };
             GridViewStyler.ApplyCorporateStyle(_dgvHistory, readOnly: true);
+            resultsBody.Controls.Add(_dgvHistory);
 
-            var mainContainer = new Panel
-            {
-                Dock = DockStyle.Fill,
-                Padding = new Padding(12)
-            };
-            mainContainer.Controls.Add(_dgvHistory);
-            mainContainer.Controls.Add(kpiPanel);
-            mainContainer.Controls.Add(filterContainer);
+            bodyWrap.Controls.Add(resultsCard);
+            bodyWrap.Controls.Add(kpiRow);
+            bodyWrap.Controls.Add(filterCard);
 
-            Controls.Add(mainContainer);
+            Controls.Add(bodyWrap);
             Controls.Add(headerPanel);
         }
 
@@ -263,12 +188,10 @@ namespace MachineryRentalSystem.Forms.QueriesAndReports
                 var table = _catalogRepo.GetBranches(true);
                 var rowAll = table.NewRow();
                 rowAll["BranchId"] = 0;
-                rowAll["BranchName"] = "-- Todas las Sucursales --";
+                rowAll["BranchName"] = "Todas las sucursales";
                 table.Rows.InsertAt(rowAll, 0);
 
-                _cboBranch.DataSource = table;
-                _cboBranch.DisplayMember = "BranchName";
-                _cboBranch.ValueMember = "BranchId";
+                UITheme.BindCombo(_cboBranch, table, "BranchName", "BranchId");
             }
             catch (Exception ex)
             {
@@ -279,21 +202,21 @@ namespace MachineryRentalSystem.Forms.QueriesAndReports
         private void PopulateStatusFilter()
         {
             _cboStatus.Items.Clear();
-            _cboStatus.Items.Add("Todos");
+            _cboStatus.Items.Add(new ComboOption("Todos", "Todos los estados"));
 
-            if (_cboViewMode.SelectedIndex == 0) // Contratos
+            if (_cboViewMode.SelectedIndex == 0)
             {
-                _cboStatus.Items.Add("Draft");
-                _cboStatus.Items.Add("Active");
-                _cboStatus.Items.Add("Completed");
-                _cboStatus.Items.Add("Cancelled");
-                _cboStatus.Items.Add("Overdue");
+                _cboStatus.Items.Add(new ComboOption("Draft", "Borrador"));
+                _cboStatus.Items.Add(new ComboOption("Active", "Activo"));
+                _cboStatus.Items.Add(new ComboOption("Completed", "Completado"));
+                _cboStatus.Items.Add(new ComboOption("Cancelled", "Cancelado"));
+                _cboStatus.Items.Add(new ComboOption("Overdue", "Vencido"));
             }
-            else // Inspecciones
+            else
             {
-                _cboStatus.Items.Add("ApprovedClean");
-                _cboStatus.Items.Add("ApprovedWithCharges");
-                _cboStatus.Items.Add("RequiresMaintenance");
+                _cboStatus.Items.Add(new ComboOption("ApprovedClean", "Aprobada sin cargos"));
+                _cboStatus.Items.Add(new ComboOption("ApprovedWithCharges", "Aprobada con recargos"));
+                _cboStatus.Items.Add(new ComboOption("RequiresMaintenance", "Requiere taller"));
             }
 
             _cboStatus.SelectedIndex = 0;
@@ -304,7 +227,7 @@ namespace MachineryRentalSystem.Forms.QueriesAndReports
             _dtpStartDate.Value = DateTime.Today.AddDays(-60);
             _dtpEndDate.Value = DateTime.Today.AddDays(1);
             if (_cboBranch.Items.Count > 0) _cboBranch.SelectedIndex = 0;
-            _cboStatus.SelectedIndex = 0;
+            if (_cboStatus.Items.Count > 0) _cboStatus.SelectedIndex = 0;
             _txtSearchText.Text = string.Empty;
             ExecuteSearch();
         }
@@ -315,9 +238,9 @@ namespace MachineryRentalSystem.Forms.QueriesAndReports
             {
                 Cursor = Cursors.WaitCursor;
 
-                string viewMode = _cboViewMode.SelectedIndex == 0 ? "CONTRACTS" : "INSPECTIONS";
+                string viewMode = UITheme.GetSelectedComboValue(_cboViewMode, "CONTRACTS");
                 int? branchId = _cboBranch.SelectedValue is int bId && bId > 0 ? bId : null;
-                string? status = _cboStatus.SelectedItem?.ToString();
+                string? status = UITheme.GetSelectedComboValue(_cboStatus, "Todos");
 
                 var table = _reportRepo.SearchOperationalHistory(
                     viewMode,
@@ -330,32 +253,27 @@ namespace MachineryRentalSystem.Forms.QueriesAndReports
                 _dgvHistory.DataSource = table;
                 FormatGridHeaders(viewMode);
 
-                // Calcular KPIs de la consulta
-                _lblTotalRecords.Text = $"Total de Registros: {table.Rows.Count:N0}";
+                int count = table.Rows.Count;
+                _lblTotalRecords.Text = $"{count:N0}";
 
                 decimal totalFinancial = 0m;
-                if (viewMode == "CONTRACTS" && table.Columns.Contains("TotalAmount"))
+                string amountCol = viewMode == "CONTRACTS" ? "TotalAmount" : "TotalExtraChargeAmount";
+                if (table.Columns.Contains(amountCol))
                 {
                     foreach (DataRow r in table.Rows)
                     {
-                        if (r["TotalAmount"] != DBNull.Value)
-                            totalFinancial += Convert.ToDecimal(r["TotalAmount"]);
+                        if (r[amountCol] != DBNull.Value)
+                            totalFinancial += Convert.ToDecimal(r[amountCol]);
                     }
-                    _lblTotalFinancialAmount.Text = $"Importe Contratado: {MetricUnitFormatter.FormatCurrency(totalFinancial)}";
                 }
-                else if (viewMode == "INSPECTIONS" && table.Columns.Contains("TotalExtraChargeAmount"))
-                {
-                    foreach (DataRow r in table.Rows)
-                    {
-                        if (r["TotalExtraChargeAmount"] != DBNull.Value)
-                            totalFinancial += Convert.ToDecimal(r["TotalExtraChargeAmount"]);
-                    }
-                    _lblTotalFinancialAmount.Text = $"Total Recargos/Daños: {MetricUnitFormatter.FormatCurrency(totalFinancial)}";
-                }
+
+                _lblTotalFinancialAmount.Text = MetricUnitFormatter.FormatCurrency(totalFinancial);
+                decimal avg = count > 0 ? Math.Round(totalFinancial / count, 2) : 0m;
+                _lblAverageAmount.Text = MetricUnitFormatter.FormatCurrency(avg);
             }
             catch (Exception ex)
             {
-                ErrorHandler.HandleException(ex, "Búsqueda Histórica de Operaciones");
+                ErrorHandler.HandleException(ex, "Consulta de Historial Operativo");
             }
             finally
             {
@@ -367,40 +285,52 @@ namespace MachineryRentalSystem.Forms.QueriesAndReports
         {
             if (viewMode == "CONTRACTS")
             {
-                if (_dgvHistory.Columns.Contains("ContractId")) _dgvHistory.Columns["ContractId"].HeaderText = "ID";
-                if (_dgvHistory.Columns.Contains("ContractFolio")) _dgvHistory.Columns["ContractFolio"].HeaderText = "Folio Contrato";
-                if (_dgvHistory.Columns.Contains("CustomerCode")) _dgvHistory.Columns["CustomerCode"].HeaderText = "Cód. Cliente";
-                if (_dgvHistory.Columns.Contains("LegalName")) _dgvHistory.Columns["LegalName"].HeaderText = "Cliente / Razón Social";
-                if (_dgvHistory.Columns.Contains("BranchName")) _dgvHistory.Columns["BranchName"].HeaderText = "Sucursal";
-                if (_dgvHistory.Columns.Contains("EmployeeFullName")) _dgvHistory.Columns["EmployeeFullName"].HeaderText = "Asesor Comercial";
-                if (_dgvHistory.Columns.Contains("ContractDate")) _dgvHistory.Columns["ContractDate"].HeaderText = "Fecha Contrato";
-                if (_dgvHistory.Columns.Contains("ScheduledStartDate")) _dgvHistory.Columns["ScheduledStartDate"].HeaderText = "Inicio";
-                if (_dgvHistory.Columns.Contains("ScheduledEndDate")) _dgvHistory.Columns["ScheduledEndDate"].HeaderText = "Fin Programado";
-                if (_dgvHistory.Columns.Contains("TotalUnitsRented")) _dgvHistory.Columns["TotalUnitsRented"].HeaderText = "Unidades";
-                if (_dgvHistory.Columns.Contains("SubtotalAmount")) _dgvHistory.Columns["SubtotalAmount"].HeaderText = "Subtotal ($)";
-                if (_dgvHistory.Columns.Contains("TransportFee")) _dgvHistory.Columns["TransportFee"].HeaderText = "Flete ($)";
-                if (_dgvHistory.Columns.Contains("TaxAmount")) _dgvHistory.Columns["TaxAmount"].HeaderText = "IVA ($)";
-                if (_dgvHistory.Columns.Contains("TotalAmount")) _dgvHistory.Columns["TotalAmount"].HeaderText = "Total ($)";
-                if (_dgvHistory.Columns.Contains("ContractStatus")) _dgvHistory.Columns["ContractStatus"].HeaderText = "Estatus";
+                GridViewStyler.HideColumns(
+                    _dgvHistory,
+                    "CustomerId", "TaxId", "BranchId", "EmployeeId", "PaymentMethodId",
+                    "MethodName", "ActualClosedDate", "DeliveryAddress", "DeliveryDistanceKm",
+                    "DepositAmount", "DiscountAmount", "AdditionalChargesAmount", "TotalExtraSurcharges");
+
+                GridViewStyler.FormatColumn(_dgvHistory, "ContractId", "ID", fillWeight: 36f);
+                GridViewStyler.FormatColumn(_dgvHistory, "ContractFolio", "Folio", fillWeight: 95f);
+                GridViewStyler.FormatColumn(_dgvHistory, "CustomerCode", "Cód. Cli.", fillWeight: 68f);
+                GridViewStyler.FormatColumn(_dgvHistory, "LegalName", "Cliente", fillWeight: 150f);
+                GridViewStyler.FormatColumn(_dgvHistory, "BranchName", "Sucursal", fillWeight: 105f);
+                GridViewStyler.FormatColumn(_dgvHistory, "EmployeeFullName", "Asesor", fillWeight: 105f);
+                GridViewStyler.FormatColumn(_dgvHistory, "ContractDate", "Fecha", fillWeight: 78f);
+                GridViewStyler.FormatColumn(_dgvHistory, "ScheduledStartDate", "Inicio", fillWeight: 78f);
+                GridViewStyler.FormatColumn(_dgvHistory, "ScheduledEndDate", "Fin", fillWeight: 78f);
+                GridViewStyler.FormatColumn(_dgvHistory, "TotalUnitsRented", "Equipos", "N0", alignRight: true, fillWeight: 56f);
+                GridViewStyler.FormatColumn(_dgvHistory, "SubtotalAmount", "Subtotal", "C2", alignRight: true, fillWeight: 88f);
+                GridViewStyler.FormatColumn(_dgvHistory, "TransportFee", "Flete", "C2", alignRight: true, fillWeight: 76f);
+                GridViewStyler.FormatColumn(_dgvHistory, "TaxAmount", "IVA", "C2", alignRight: true, fillWeight: 76f);
+                GridViewStyler.FormatColumn(_dgvHistory, "TotalAmount", "Total", "C2", alignRight: true, fillWeight: 96f);
+                GridViewStyler.FormatColumn(_dgvHistory, "ContractStatus", "Estado", fillWeight: 82f);
             }
             else
             {
-                if (_dgvHistory.Columns.Contains("InspectionId")) _dgvHistory.Columns["InspectionId"].HeaderText = "ID";
-                if (_dgvHistory.Columns.Contains("InspectionFolio")) _dgvHistory.Columns["InspectionFolio"].HeaderText = "Folio Inspección";
-                if (_dgvHistory.Columns.Contains("ContractFolio")) _dgvHistory.Columns["ContractFolio"].HeaderText = "Contrato Origen";
-                if (_dgvHistory.Columns.Contains("LegalName")) _dgvHistory.Columns["LegalName"].HeaderText = "Cliente";
-                if (_dgvHistory.Columns.Contains("UnitInternalCode")) _dgvHistory.Columns["UnitInternalCode"].HeaderText = "Cód. Unidad";
-                if (_dgvHistory.Columns.Contains("ModelName")) _dgvHistory.Columns["ModelName"].HeaderText = "Modelo";
-                if (_dgvHistory.Columns.Contains("InspectorFullName")) _dgvHistory.Columns["InspectorFullName"].HeaderText = "Inspector";
-                if (_dgvHistory.Columns.Contains("InspectionDate")) _dgvHistory.Columns["InspectionDate"].HeaderText = "Fecha Inspección";
-                if (_dgvHistory.Columns.Contains("LateReturnDays")) _dgvHistory.Columns["LateReturnDays"].HeaderText = "Días Mora";
-                if (_dgvHistory.Columns.Contains("TotalFuelDeficitLiters")) _dgvHistory.Columns["TotalFuelDeficitLiters"].HeaderText = "Diésel Faltante (L)";
-                if (_dgvHistory.Columns.Contains("SeverityName")) _dgvHistory.Columns["SeverityName"].HeaderText = "Severidad Daño";
-                if (_dgvHistory.Columns.Contains("TotalDamageChargeAmount")) _dgvHistory.Columns["TotalDamageChargeAmount"].HeaderText = "Cobro Daño ($)";
-                if (_dgvHistory.Columns.Contains("TotalExtraChargeAmount")) _dgvHistory.Columns["TotalExtraChargeAmount"].HeaderText = "Total Recargos ($)";
-                if (_dgvHistory.Columns.Contains("DepositRefundedAmount")) _dgvHistory.Columns["DepositRefundedAmount"].HeaderText = "Depósito Reembolsado ($)";
-                if (_dgvHistory.Columns.Contains("InspectionResultStatus")) _dgvHistory.Columns["InspectionResultStatus"].HeaderText = "Resultado";
-                if (_dgvHistory.Columns.Contains("RequiresMaintenance")) _dgvHistory.Columns["RequiresMaintenance"].HeaderText = "A Taller";
+                GridViewStyler.HideColumns(
+                    _dgvHistory,
+                    "ContractId", "BranchId", "BranchName", "CustomerId", "UnitId", "ModelCode",
+                    "InspectorEmployeeId", "LateReturnPenaltyAmount", "FuelRefillChargeAmount",
+                    "SeverityCode", "EstimatedRepairCost", "InspectorComments");
+
+                GridViewStyler.FormatColumn(_dgvHistory, "InspectionId", "ID", fillWeight: 36f);
+                GridViewStyler.FormatColumn(_dgvHistory, "InspectionFolio", "Folio Insp.", fillWeight: 95f);
+                GridViewStyler.FormatColumn(_dgvHistory, "ContractFolio", "Contrato", fillWeight: 95f);
+                GridViewStyler.FormatColumn(_dgvHistory, "LegalName", "Cliente", fillWeight: 140f);
+                GridViewStyler.FormatColumn(_dgvHistory, "UnitInternalCode", "Unidad", fillWeight: 72f);
+                GridViewStyler.FormatColumn(_dgvHistory, "ModelName", "Modelo", fillWeight: 120f);
+                GridViewStyler.FormatColumn(_dgvHistory, "InspectorFullName", "Inspector", fillWeight: 100f);
+                GridViewStyler.FormatColumn(_dgvHistory, "InspectionDate", "Fecha", fillWeight: 78f);
+                GridViewStyler.FormatColumn(_dgvHistory, "LateReturnDays", "Mora (d)", "N0", alignRight: true, fillWeight: 60f);
+                GridViewStyler.FormatColumn(_dgvHistory, "TotalFuelDeficitLiters", "Diésel (L)", "N1", alignRight: true, fillWeight: 70f);
+                GridViewStyler.FormatColumn(_dgvHistory, "SeverityName", "Severidad", fillWeight: 90f);
+                GridViewStyler.FormatColumn(_dgvHistory, "TotalDamageChargeAmount", "Daños", "C2", alignRight: true, fillWeight: 82f);
+                GridViewStyler.FormatColumn(_dgvHistory, "TotalExtraChargeAmount", "Recargos", "C2", alignRight: true, fillWeight: 88f);
+                GridViewStyler.FormatColumn(_dgvHistory, "DepositRefundedAmount", "Reembolso", "C2", alignRight: true, fillWeight: 88f);
+                GridViewStyler.FormatColumn(_dgvHistory, "InspectionResultStatus", "Resultado", fillWeight: 105f);
+                GridViewStyler.FormatColumn(_dgvHistory, "RequiresMaintenance", "A Taller", fillWeight: 62f);
             }
         }
     }

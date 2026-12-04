@@ -8,14 +8,15 @@ using MachineryRentalSystem.Utils.Helpers;
 namespace MachineryRentalSystem.Forms.QueriesAndReports
 {
     /// <summary>
-    /// Centro Integral de 5 Reportes Ejecutivos e Indicadores de Negocio (Sección 4.2).
+    /// Centro de 5 Reportes Ejecutivos con filtros inteligentes según la pestaña activa,
+    /// tarjetas KPI dinámicas y exportación directa a CSV.
     /// </summary>
     public sealed class FrmReportsCenter : Form
     {
         private readonly ReportRepository _reportRepo;
         private readonly CatalogRepository _catalogRepo;
+        private readonly ToolTip _toolTip = new();
 
-        // Barra de Filtros Globales
         private DateTimePicker _dtpStartDate = null!;
         private DateTimePicker _dtpEndDate = null!;
         private ComboBox _cboBranch = null!;
@@ -23,8 +24,16 @@ namespace MachineryRentalSystem.Forms.QueriesAndReports
         private NumericUpDown _nudYear = null!;
         private Button _btnRefresh = null!;
         private Button _btnExportCsv = null!;
+        private Label _lblFilterHint = null!;
 
-        // TabControl y Grillas de los 5 Reportes
+        // KPIs dinámicos por pestaña
+        private Label _lblKpi1Title = null!;
+        private Label _lblKpi1Value = null!;
+        private Label _lblKpi2Title = null!;
+        private Label _lblKpi2Value = null!;
+        private Label _lblKpi3Title = null!;
+        private Label _lblKpi3Value = null!;
+
         private TabControl _tabReports = null!;
         private DataGridView _dgvReport1 = null!;
         private DataGridView _dgvReport2 = null!;
@@ -40,181 +49,244 @@ namespace MachineryRentalSystem.Forms.QueriesAndReports
             _catalogRepo = catalogRepo ?? new CatalogRepository();
             InitializeComponent();
             LoadCatalogs();
+            UpdateFilterContextForActiveTab();
             LoadCurrentTabReport();
         }
 
         private void InitializeComponent()
         {
-            Text = "Centro de 5 Reportes Ejecutivos e Indicadores de Negocio — MachineryRentalDB";
-            Size = new Size(1200, 750);
-            MinimumSize = new Size(1000, 600);
-            StartPosition = FormStartPosition.CenterParent;
-            Font = new Font("Segoe UI", 9.25f, FontStyle.Regular);
-            BackColor = GridViewStyler.CorporateSurfaceLight;
+            UITheme.ConfigureModuleForm(
+                this,
+                "Reportes Ejecutivos",
+                new Size(1280, 790),
+                new Size(1040, 640));
 
-            // Encabezado Corporativo
-            var headerPanel = new Panel
-            {
-                Dock = DockStyle.Top,
-                Height = 60,
-                BackColor = GridViewStyler.CorporateDarkNavy,
-                Padding = new Padding(20, 10, 20, 10)
-            };
+            var headerPanel = UITheme.CreateModuleHeader(
+                "Centro de Reportes Ejecutivos",
+                "Analítica de ingresos por sucursal, rentabilidad por modelo, productividad de personal, alertas de taller y utilización mensual.",
+                badgeText: "Inteligencia de Negocio",
+                badgeBackColor: Color.FromArgb(224, 231, 255),
+                badgeForeColor: UITheme.AccentIndigo);
 
-            var lblTitle = new Label
-            {
-                Text = "Centro de Inteligencia de Negocios y Reportes Ejecutivos",
-                ForeColor = Color.White,
-                Font = new Font("Segoe UI", 13.5f, FontStyle.Bold),
-                AutoSize = true,
-                Location = new Point(16, 8)
-            };
-
-            var lblSubtitle = new Label
-            {
-                Text = "Consolidado financiero por sucursal, rentabilidad neta por modelo, productividad de personal y alertas de horómetro",
-                ForeColor = Color.FromArgb(200, 215, 235),
-                Font = new Font("Segoe UI", 8.75f, FontStyle.Regular),
-                AutoSize = true,
-                Location = new Point(18, 33)
-            };
-
-            headerPanel.Controls.Add(lblTitle);
-            headerPanel.Controls.Add(lblSubtitle);
-
-            // Filtros Superiores
-            var filterPanel = new GroupBox
-            {
-                Text = "Parámetros y Filtros de Reporte",
-                Dock = DockStyle.Top,
-                Height = 78,
-                Font = new Font("Segoe UI", 9.25f, FontStyle.Bold),
-                Padding = new Padding(10, 4, 10, 4)
-            };
-
-            var filterFlow = new FlowLayoutPanel
+            var bodyWrap = new Panel
             {
                 Dock = DockStyle.Fill,
-                FlowDirection = FlowDirection.LeftToRight,
-                WrapContents = false,
-                AutoScroll = true
+                Padding = new Padding(16, 12, 16, 14),
+                BackColor = UITheme.CanvasBg
             };
 
-            // Rango de fechas
-            filterFlow.Controls.Add(new Label { Text = "Desde:", AutoSize = true, Margin = new Padding(4, 8, 2, 0), Font = new Font("Segoe UI", 8.75f) });
-            _dtpStartDate = new DateTimePicker { Format = DateTimePickerFormat.Short, Value = new DateTime(DateTime.Today.Year, 1, 1), Width = 100, Margin = new Padding(2, 5, 8, 0) };
-            filterFlow.Controls.Add(_dtpStartDate);
+            // 1. Barra de filtros contextual
+            var filterCard = UITheme.CreateCard("Filtros del Reporte", out var filterBody, bodyPadding: new Padding(12, 8, 12, 8));
+            filterCard.Dock = DockStyle.Top;
+            filterCard.Height = 128;
 
-            filterFlow.Controls.Add(new Label { Text = "Hasta:", AutoSize = true, Margin = new Padding(4, 8, 2, 0), Font = new Font("Segoe UI", 8.75f) });
-            _dtpEndDate = new DateTimePicker { Format = DateTimePickerFormat.Short, Value = DateTime.Today.AddDays(1), Width = 100, Margin = new Padding(2, 5, 8, 0) };
-            filterFlow.Controls.Add(_dtpEndDate);
+            var filterLayout = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 6,
+                RowCount = 2,
+                BackColor = Color.Transparent
+            };
+            filterLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 124f));
+            filterLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 124f));
+            filterLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 42f));
+            filterLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 36f));
+            filterLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 92f));
+            filterLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 236f));
+            filterLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 54f));
+            filterLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 24f));
 
-            // Sucursal
-            filterFlow.Controls.Add(new Label { Text = "Sucursal:", AutoSize = true, Margin = new Padding(4, 8, 2, 0), Font = new Font("Segoe UI", 8.75f) });
-            _cboBranch = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 160, Margin = new Padding(2, 5, 8, 0) };
-            filterFlow.Controls.Add(_cboBranch);
+            _dtpStartDate = new DateTimePicker { Format = DateTimePickerFormat.Short, Value = new DateTime(DateTime.Today.Year, 1, 1) };
+            _dtpEndDate = new DateTimePicker { Format = DateTimePickerFormat.Short, Value = DateTime.Today.AddDays(1) };
+            _cboBranch = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
+            _cboCategory = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
+            _nudYear = new NumericUpDown { Minimum = 2020m, Maximum = 2035m, Value = DateTime.Today.Year };
 
-            // Categoría
-            filterFlow.Controls.Add(new Label { Text = "Categoría:", AutoSize = true, Margin = new Padding(4, 8, 2, 0), Font = new Font("Segoe UI", 8.75f) });
-            _cboCategory = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 150, Margin = new Padding(2, 5, 8, 0) };
-            filterFlow.Controls.Add(_cboCategory);
+            var btnFlow = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                FlowDirection = FlowDirection.RightToLeft,
+                WrapContents = false,
+                Padding = new Padding(0, 16, 0, 0)
+            };
 
-            // Año
-            filterFlow.Controls.Add(new Label { Text = "Año:", AutoSize = true, Margin = new Padding(4, 8, 2, 0), Font = new Font("Segoe UI", 8.75f) });
-            _nudYear = new NumericUpDown { Minimum = 2020m, Maximum = 2035m, Value = DateTime.Today.Year, Width = 65, Margin = new Padding(2, 5, 12, 0) };
-            filterFlow.Controls.Add(_nudYear);
-
-            // Botones
-            _btnRefresh = GridViewStyler.CreateActionButton("Actualizar Reportes", GridViewStyler.CorporatePrimaryBlue, 150, 28);
-            _btnRefresh.Click += (s, e) => LoadCurrentTabReport();
-            filterFlow.Controls.Add(_btnRefresh);
-
-            _btnExportCsv = GridViewStyler.CreateActionButton("Exportar Pestaña CSV", GridViewStyler.CorporateSuccessGreen, 160, 28);
+            _btnExportCsv = UITheme.CreateSecondaryButton("Exportar CSV", 112, 30, _toolTip, "Exportar el reporte de la pestaña actual a CSV");
+            _btnExportCsv.Margin = new Padding(6, 0, 0, 0);
             _btnExportCsv.Click += BtnExportCsv_Click;
-            filterFlow.Controls.Add(_btnExportCsv);
 
-            filterPanel.Controls.Add(filterFlow);
+            _btnRefresh = UITheme.CreatePrimaryButton("Actualizar", 108, 30);
+            _btnRefresh.Margin = new Padding(0);
+            _btnRefresh.Click += (_, _) => LoadCurrentTabReport();
 
-            // TabControl Principal con los 5 Reportes
+            btnFlow.Controls.Add(_btnExportCsv);
+            btnFlow.Controls.Add(_btnRefresh);
+
+            _lblFilterHint = new Label
+            {
+                Text = "Los filtros inactivos no aplican para la vista seleccionada.",
+                ForeColor = UITheme.TextMuted,
+                Font = UITheme.FontSmall,
+                Dock = DockStyle.Fill,
+                TextAlign = ContentAlignment.MiddleLeft,
+                Padding = new Padding(4, 2, 0, 0)
+            };
+
+            filterLayout.Controls.Add(UITheme.CreateStackedField("Desde", _dtpStartDate), 0, 0);
+            filterLayout.Controls.Add(UITheme.CreateStackedField("Hasta", _dtpEndDate), 1, 0);
+            filterLayout.Controls.Add(UITheme.CreateStackedField("Sucursal", _cboBranch), 2, 0);
+            filterLayout.Controls.Add(UITheme.CreateStackedField("Categoría", _cboCategory), 3, 0);
+            filterLayout.Controls.Add(UITheme.CreateStackedField("Año", _nudYear), 4, 0);
+            filterLayout.Controls.Add(btnFlow, 5, 0);
+
+            filterLayout.Controls.Add(_lblFilterHint, 0, 1);
+            filterLayout.SetColumnSpan(_lblFilterHint, 6);
+
+            filterBody.Controls.Add(filterLayout);
+
+            // 2. Franja de 3 KPIs dinámicos del reporte activo
+            var kpiRow = new TableLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                Height = 84,
+                ColumnCount = 3,
+                RowCount = 1,
+                Padding = new Padding(0, 10, 0, 10),
+                BackColor = UITheme.CanvasBg
+            };
+            kpiRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.3f));
+            kpiRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.3f));
+            kpiRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.4f));
+
+            kpiRow.Controls.Add(BuildDynamicKpiTile(UITheme.Primary, out _lblKpi1Title, out _lblKpi1Value, new Padding(0, 0, 6, 0)), 0, 0);
+            kpiRow.Controls.Add(BuildDynamicKpiTile(UITheme.Success, out _lblKpi2Title, out _lblKpi2Value, new Padding(4, 0, 4, 0)), 1, 0);
+            kpiRow.Controls.Add(BuildDynamicKpiTile(UITheme.WarningAccent, out _lblKpi3Title, out _lblKpi3Value, new Padding(6, 0, 0, 0)), 2, 0);
+
+            // 3. Pestañas de los 5 Reportes Ejecutivos
             _tabReports = new TabControl
             {
                 Dock = DockStyle.Fill,
-                Padding = new Point(12, 6),
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold)
+                Padding = new Point(14, 6),
+                Font = UITheme.FontCardTitle
             };
-            _tabReports.SelectedIndexChanged += (s, e) => LoadCurrentTabReport();
+            _tabReports.SelectedIndexChanged += (_, _) =>
+            {
+                UpdateFilterContextForActiveTab();
+                LoadCurrentTabReport();
+            };
 
-            // Pestaña 1
-            var tab1 = new TabPage("Reporte 1: Ingresos por Periodo y Sucursal (SP)");
-            _dgvReport1 = new DataGridView { Dock = DockStyle.Fill };
-            GridViewStyler.ApplyCorporateStyle(_dgvReport1, readOnly: true);
-            tab1.Controls.Add(_dgvReport1);
+            _tabReports.TabPages.Add(CreateReportTab("1. Ingresos por Sucursal", out _dgvReport1));
+            _tabReports.TabPages.Add(CreateReportTab("2. Rentabilidad por Modelo", out _dgvReport2));
+            _tabReports.TabPages.Add(CreateReportTab("3. Productividad de Personal", out _dgvReport3));
+            _tabReports.TabPages.Add(CreateReportTab("4. Alertas y Backlog Taller", out _dgvReport4));
+            _tabReports.TabPages.Add(CreateReportTab("5. Utilización Mensual", out _dgvReport5));
 
-            // Pestaña 2
-            var tab2 = new TabPage("Reporte 2: Rentabilidad de Modelos vs Taller (Vista)");
-            _dgvReport2 = new DataGridView { Dock = DockStyle.Fill };
-            GridViewStyler.ApplyCorporateStyle(_dgvReport2, readOnly: true);
-            tab2.Controls.Add(_dgvReport2);
+            bodyWrap.Controls.Add(_tabReports);
+            bodyWrap.Controls.Add(kpiRow);
+            bodyWrap.Controls.Add(filterCard);
 
-            // Pestaña 3
-            var tab3 = new TabPage("Reporte 3: Productividad de Personal (Vista)");
-            _dgvReport3 = new DataGridView { Dock = DockStyle.Fill };
-            GridViewStyler.ApplyCorporateStyle(_dgvReport3, readOnly: true);
-            tab3.Controls.Add(_dgvReport3);
-
-            // Pestaña 4
-            var tab4 = new TabPage("Reporte 4: Alertas de Mantenimiento y Backlog (SP)");
-            _dgvReport4 = new DataGridView { Dock = DockStyle.Fill };
-            GridViewStyler.ApplyCorporateStyle(_dgvReport4, readOnly: true);
-            tab4.Controls.Add(_dgvReport4);
-
-            // Pestaña 5
-            var tab5 = new TabPage("Reporte 5: Utilización Mensual por Sucursal (Vista)");
-            _dgvReport5 = new DataGridView { Dock = DockStyle.Fill };
-            GridViewStyler.ApplyCorporateStyle(_dgvReport5, readOnly: true);
-            tab5.Controls.Add(_dgvReport5);
-
-            _tabReports.TabPages.Add(tab1);
-            _tabReports.TabPages.Add(tab2);
-            _tabReports.TabPages.Add(tab3);
-            _tabReports.TabPages.Add(tab4);
-            _tabReports.TabPages.Add(tab5);
-
-            var mainContainer = new Panel { Dock = DockStyle.Fill, Padding = new Padding(12) };
-            mainContainer.Controls.Add(_tabReports);
-            mainContainer.Controls.Add(filterPanel);
-
-            Controls.Add(mainContainer);
+            Controls.Add(bodyWrap);
             Controls.Add(headerPanel);
+        }
+
+        private static Panel BuildDynamicKpiTile(Color accent, out Label titleLabel, out Label valueLabel, Padding margin)
+        {
+            var card = new Panel
+            {
+                Dock = DockStyle.Fill,
+                BackColor = UITheme.CardBg,
+                Margin = margin,
+                Padding = new Padding(1)
+            };
+            card.Paint += (_, e) =>
+            {
+                using var pen = new Pen(UITheme.BorderSubtle, 1f);
+                e.Graphics.DrawRectangle(pen, 0, 0, card.Width - 1, card.Height - 1);
+            };
+
+            var stripe = new Panel { Dock = DockStyle.Left, Width = 4, BackColor = accent };
+            var content = new Panel { Dock = DockStyle.Fill, Padding = new Padding(12, 8, 10, 6) };
+
+            titleLabel = new Label
+            {
+                Text = "INDICADOR",
+                Dock = DockStyle.Top,
+                Height = 18,
+                Font = UITheme.FontSectionHeader,
+                ForeColor = UITheme.TextMuted
+            };
+            valueLabel = new Label
+            {
+                Text = "—",
+                Dock = DockStyle.Fill,
+                Font = new Font("Segoe UI", 13.5f, FontStyle.Bold),
+                ForeColor = UITheme.TextPrimary,
+                TextAlign = ContentAlignment.MiddleLeft
+            };
+
+            content.Controls.Add(valueLabel);
+            content.Controls.Add(titleLabel);
+            card.Controls.Add(content);
+            card.Controls.Add(stripe);
+            return card;
+        }
+
+        private static TabPage CreateReportTab(string title, out DataGridView grid)
+        {
+            var tab = new TabPage(title)
+            {
+                BackColor = UITheme.CanvasBg,
+                Padding = new Padding(6)
+            };
+
+            var card = UITheme.CreateCard(null, out var body, bodyPadding: new Padding(8));
+            grid = new DataGridView { Dock = DockStyle.Fill };
+            GridViewStyler.ApplyCorporateStyle(grid, readOnly: true);
+            body.Controls.Add(grid);
+            tab.Controls.Add(card);
+            return tab;
+        }
+
+        private void UpdateFilterContextForActiveTab()
+        {
+            int idx = _tabReports.SelectedIndex;
+            _dtpStartDate.Enabled = idx == 0;
+            _dtpEndDate.Enabled = idx == 0;
+            _cboBranch.Enabled = idx is 0 or 2 or 3 or 4;
+            _cboCategory.Enabled = idx == 0;
+            _nudYear.Enabled = idx == 4;
+
+            _lblFilterHint.Text = idx switch
+            {
+                0 => "Filtros activos para Ingresos: Desde, Hasta, Sucursal y Categoría.",
+                1 => "Comparativo global de rentabilidad neta por modelo (Ingresos de renta menos costos de taller).",
+                2 => "Filtros activos para Productividad: Sucursal.",
+                3 => "Filtros activos para Alertas y Backlog: Sucursal (incluye órdenes de taller abiertas).",
+                4 => "Filtros activos para Utilización Mensual: Sucursal y Año.",
+                _ => string.Empty
+            };
         }
 
         private void LoadCatalogs()
         {
             try
             {
-                // Sucursales
                 var dtBranches = _catalogRepo.GetBranches(true);
                 var rowBranch = dtBranches.NewRow();
                 rowBranch["BranchId"] = 0;
-                rowBranch["BranchName"] = "-- Todas las Sucursales --";
+                rowBranch["BranchName"] = "Todas las sucursales";
                 dtBranches.Rows.InsertAt(rowBranch, 0);
-                _cboBranch.DataSource = dtBranches;
-                _cboBranch.DisplayMember = "BranchName";
-                _cboBranch.ValueMember = "BranchId";
+                UITheme.BindCombo(_cboBranch, dtBranches, "BranchName", "BranchId");
 
-                // Categorías
                 var dtCategories = _catalogRepo.GetCategories(true);
                 var rowCat = dtCategories.NewRow();
                 rowCat["CategoryId"] = 0;
-                rowCat["CategoryName"] = "-- Todas las Categorías --";
+                rowCat["CategoryName"] = "Todas las categorías";
                 dtCategories.Rows.InsertAt(rowCat, 0);
-                _cboCategory.DataSource = dtCategories;
-                _cboCategory.DisplayMember = "CategoryName";
-                _cboCategory.ValueMember = "CategoryId";
+                UITheme.BindCombo(_cboCategory, dtCategories, "CategoryName", "CategoryId");
             }
             catch (Exception ex)
             {
-                ErrorHandler.HandleException(ex, "Carga de Catálogos para Filtros de Reportes");
+                ErrorHandler.HandleException(ex, "Carga de Catálogos de Reportes");
             }
         }
 
@@ -224,8 +296,8 @@ namespace MachineryRentalSystem.Forms.QueriesAndReports
             {
                 Cursor = Cursors.WaitCursor;
 
-                int? branchId = _cboBranch.SelectedValue is int bId && bId > 0 ? bId : null;
-                int? categoryId = _cboCategory.SelectedValue is int cId && cId > 0 ? cId : null;
+                int? branchId = _cboBranch.SelectedValue != null && int.TryParse(_cboBranch.SelectedValue.ToString(), out int bId) && bId > 0 ? bId : null;
+                int? categoryId = _cboCategory.SelectedValue != null && int.TryParse(_cboCategory.SelectedValue.ToString(), out int cId) && cId > 0 ? cId : null;
                 string? branchName = _cboBranch.SelectedIndex > 0 ? _cboBranch.Text : null;
                 int year = Convert.ToInt32(_nudYear.Value);
 
@@ -235,36 +307,57 @@ namespace MachineryRentalSystem.Forms.QueriesAndReports
                         var dt1 = _reportRepo.GetReport1RevenueByPeriodAndBranch(_dtpStartDate.Value, _dtpEndDate.Value, branchId, categoryId);
                         _dgvReport1.DataSource = dt1;
                         FormatReport1Headers();
+                        UpdateKpis(
+                            "FILAS / AGRUPACIONES", $"{dt1.Rows.Count:N0}",
+                            "INGRESO TOTAL PERIODO", MetricUnitFormatter.FormatCurrency(SumColumn(dt1, "GrandTotalRevenue")),
+                            "CONTRATOS DEL PERIODO", $"{SumColumn(dt1, "ContractsCount"):N0}");
                         break;
 
                     case 1:
                         var dt2 = _reportRepo.GetReport2TopMachineryModelsProfitability();
                         _dgvReport2.DataSource = dt2;
                         FormatReport2Headers();
+                        UpdateKpis(
+                            "MODELOS EVALUADOS", $"{dt2.Rows.Count:N0}",
+                            "UTILIDAD NETA ACUMULADA", MetricUnitFormatter.FormatCurrency(SumColumn(dt2, "NetProfit")),
+                            "COSTO TOTAL TALLER", MetricUnitFormatter.FormatCurrency(SumColumn(dt2, "TotalMaintenanceCost")));
                         break;
 
                     case 2:
                         var dt3 = _reportRepo.GetReport3EmployeeOperationalPerformance(branchName);
                         _dgvReport3.DataSource = dt3;
                         FormatReport3Headers();
+                        UpdateKpis(
+                            "COLABORADORES", $"{dt3.Rows.Count:N0}",
+                            "INGRESO FACTURADO", MetricUnitFormatter.FormatCurrency(SumColumn(dt3, "TotalContractRevenue")),
+                            "CONTRATOS EMITIDOS", $"{SumColumn(dt3, "ContractsCreatedCount"):N0}");
                         break;
 
                     case 3:
                         var dt4 = _reportRepo.GetReport4MaintenanceAlertsAndBacklog(branchId, includeOpenOrders: true);
                         _dgvReport4.DataSource = dt4;
                         FormatReport4Headers();
+                        int urgentCount = CountUrgentAlerts(dt4);
+                        UpdateKpis(
+                            "REGISTROS EN BACKLOG", $"{dt4.Rows.Count:N0}",
+                            "ALERTAS URGENTES (≥ 90%)", $"{urgentCount:N0} unidad(es)",
+                            "EN SEGUIMIENTO PREVENTIVO", $"{Math.Max(0, dt4.Rows.Count - urgentCount):N0}");
                         break;
 
                     case 4:
                         var dt5 = _reportRepo.GetReport5MonthlyUtilizationAndCustomerTiers(year, branchId);
                         _dgvReport5.DataSource = dt5;
                         FormatReport5Headers();
+                        UpdateKpis(
+                            "MESES-SUCURSAL", $"{dt5.Rows.Count:N0}",
+                            $"FACTURACIÓN {year}", MetricUnitFormatter.FormatCurrency(SumColumn(dt5, "GrandTotalRevenue")),
+                            "CONTRATOS DEL AÑO", $"{SumColumn(dt5, "ContractsCount"):N0}");
                         break;
                 }
             }
             catch (Exception ex)
             {
-                ErrorHandler.HandleException(ex, $"Ejecución del {_tabReports.SelectedTab?.Text}");
+                ErrorHandler.HandleException(ex, $"Ejecución de {_tabReports.SelectedTab?.Text}");
             }
             finally
             {
@@ -272,69 +365,112 @@ namespace MachineryRentalSystem.Forms.QueriesAndReports
             }
         }
 
+        private void UpdateKpis(string t1, string v1, string t2, string v2, string t3, string v3)
+        {
+            _lblKpi1Title.Text = t1;
+            _lblKpi1Value.Text = v1;
+            _lblKpi2Title.Text = t2;
+            _lblKpi2Value.Text = v2;
+            _lblKpi3Title.Text = t3;
+            _lblKpi3Value.Text = v3;
+        }
+
+        private static decimal SumColumn(DataTable dt, string colName)
+        {
+            if (!dt.Columns.Contains(colName)) return 0m;
+            decimal sum = 0m;
+            foreach (DataRow row in dt.Rows)
+            {
+                if (row[colName] != DBNull.Value && decimal.TryParse(row[colName].ToString(), out decimal val))
+                    sum += val;
+            }
+            return sum;
+        }
+
+        private static int CountUrgentAlerts(DataTable dt)
+        {
+            if (!dt.Columns.Contains("PctIntervalConsumed")) return 0;
+            int count = 0;
+            foreach (DataRow row in dt.Rows)
+            {
+                if (row["PctIntervalConsumed"] != DBNull.Value &&
+                    decimal.TryParse(row["PctIntervalConsumed"].ToString(), out decimal pct) &&
+                    pct >= 90m)
+                {
+                    count++;
+                }
+            }
+            return count;
+        }
+
         private void FormatReport1Headers()
         {
-            if (_dgvReport1.Columns.Contains("BranchName")) _dgvReport1.Columns["BranchName"].HeaderText = "Sucursal";
-            if (_dgvReport1.Columns.Contains("CategoryName")) _dgvReport1.Columns["CategoryName"].HeaderText = "Categoría";
-            if (_dgvReport1.Columns.Contains("ContractsCount")) _dgvReport1.Columns["ContractsCount"].HeaderText = "No. Contratos";
-            if (_dgvReport1.Columns.Contains("UnitsRentedCount")) _dgvReport1.Columns["UnitsRentedCount"].HeaderText = "Máquinas Rentadas";
-            if (_dgvReport1.Columns.Contains("BaseRentalRevenue")) _dgvReport1.Columns["BaseRentalRevenue"].HeaderText = "Renta Base ($)";
-            if (_dgvReport1.Columns.Contains("TransportRevenue")) _dgvReport1.Columns["TransportRevenue"].HeaderText = "Fletes ($)";
-            if (_dgvReport1.Columns.Contains("SurchargesRevenue")) _dgvReport1.Columns["SurchargesRevenue"].HeaderText = "Recargos ($)";
-            if (_dgvReport1.Columns.Contains("TaxTotal")) _dgvReport1.Columns["TaxTotal"].HeaderText = "IVA ($)";
-            if (_dgvReport1.Columns.Contains("GrandTotalRevenue")) _dgvReport1.Columns["GrandTotalRevenue"].HeaderText = "Ingreso Total ($)";
+            GridViewStyler.HideColumns(_dgvReport1, "BranchId", "CategoryId");
+            GridViewStyler.FormatColumn(_dgvReport1, "BranchName", "Sucursal", fillWeight: 125f);
+            GridViewStyler.FormatColumn(_dgvReport1, "CategoryName", "Categoría", fillWeight: 125f);
+            GridViewStyler.FormatColumn(_dgvReport1, "ContractsCount", "Contratos", "N0", alignRight: true, fillWeight: 72f);
+            GridViewStyler.FormatColumn(_dgvReport1, "UnitsRentedCount", "Equipos", "N0", alignRight: true, fillWeight: 68f);
+            GridViewStyler.FormatColumn(_dgvReport1, "BaseRentalRevenue", "Renta Base", "C2", alignRight: true, fillWeight: 95f);
+            GridViewStyler.FormatColumn(_dgvReport1, "TransportRevenue", "Fletes", "C2", alignRight: true, fillWeight: 82f);
+            GridViewStyler.FormatColumn(_dgvReport1, "SurchargesRevenue", "Recargos", "C2", alignRight: true, fillWeight: 82f);
+            GridViewStyler.FormatColumn(_dgvReport1, "TaxTotal", "IVA", "C2", alignRight: true, fillWeight: 80f);
+            GridViewStyler.FormatColumn(_dgvReport1, "GrandTotalRevenue", "Ingreso Total", "C2", alignRight: true, fillWeight: 105f);
         }
 
         private void FormatReport2Headers()
         {
-            if (_dgvReport2.Columns.Contains("ModelCode")) _dgvReport2.Columns["ModelCode"].HeaderText = "Código Modelo";
-            if (_dgvReport2.Columns.Contains("ModelName")) _dgvReport2.Columns["ModelName"].HeaderText = "Modelo";
-            if (_dgvReport2.Columns.Contains("CategoryName")) _dgvReport2.Columns["CategoryName"].HeaderText = "Categoría";
-            if (_dgvReport2.Columns.Contains("BrandName")) _dgvReport2.Columns["BrandName"].HeaderText = "Marca";
-            if (_dgvReport2.Columns.Contains("TotalDaysRented")) _dgvReport2.Columns["TotalDaysRented"].HeaderText = "Días Rentados";
-            if (_dgvReport2.Columns.Contains("GrossRentalRevenue")) _dgvReport2.Columns["GrossRentalRevenue"].HeaderText = "Ingreso Bruto ($)";
-            if (_dgvReport2.Columns.Contains("TotalMaintenanceCost")) _dgvReport2.Columns["TotalMaintenanceCost"].HeaderText = "Costo Taller ($)";
-            if (_dgvReport2.Columns.Contains("NetProfit")) _dgvReport2.Columns["NetProfit"].HeaderText = "Utilidad Neta ($)";
+            GridViewStyler.HideColumns(_dgvReport2, "ModelId");
+            GridViewStyler.FormatColumn(_dgvReport2, "ModelCode", "Código", fillWeight: 82f);
+            GridViewStyler.FormatColumn(_dgvReport2, "ModelName", "Modelo", fillWeight: 150f);
+            GridViewStyler.FormatColumn(_dgvReport2, "CategoryName", "Categoría", fillWeight: 115f);
+            GridViewStyler.FormatColumn(_dgvReport2, "BrandName", "Marca", fillWeight: 88f);
+            GridViewStyler.FormatColumn(_dgvReport2, "TotalDaysRented", "Días Rentados", "N0", alignRight: true, fillWeight: 80f);
+            GridViewStyler.FormatColumn(_dgvReport2, "GrossRentalRevenue", "Ingreso Bruto", "C2", alignRight: true, fillWeight: 100f);
+            GridViewStyler.FormatColumn(_dgvReport2, "TotalMaintenanceCost", "Costo Taller", "C2", alignRight: true, fillWeight: 95f);
+            GridViewStyler.FormatColumn(_dgvReport2, "NetProfit", "Utilidad Neta", "C2", alignRight: true, fillWeight: 105f);
         }
 
         private void FormatReport3Headers()
         {
-            if (_dgvReport3.Columns.Contains("EmployeeNumber")) _dgvReport3.Columns["EmployeeNumber"].HeaderText = "No. Empleado";
-            if (_dgvReport3.Columns.Contains("FullName")) _dgvReport3.Columns["FullName"].HeaderText = "Colaborador";
-            if (_dgvReport3.Columns.Contains("JobTitle")) _dgvReport3.Columns["JobTitle"].HeaderText = "Puesto";
-            if (_dgvReport3.Columns.Contains("BranchName")) _dgvReport3.Columns["BranchName"].HeaderText = "Sucursal";
-            if (_dgvReport3.Columns.Contains("ContractsCreatedCount")) _dgvReport3.Columns["ContractsCreatedCount"].HeaderText = "Contratos Emitidos";
-            if (_dgvReport3.Columns.Contains("TotalContractRevenue")) _dgvReport3.Columns["TotalContractRevenue"].HeaderText = "Ingreso Facturado ($)";
-            if (_dgvReport3.Columns.Contains("InspectionsPerformedCount")) _dgvReport3.Columns["InspectionsPerformedCount"].HeaderText = "Inspecciones Realizadas";
-            if (_dgvReport3.Columns.Contains("MaintenanceOrdersHandledCount")) _dgvReport3.Columns["MaintenanceOrdersHandledCount"].HeaderText = "Órdenes de Taller Atendidas";
+            GridViewStyler.HideColumns(_dgvReport3, "EmployeeId");
+            GridViewStyler.FormatColumn(_dgvReport3, "EmployeeNumber", "No. Emp", fillWeight: 74f);
+            GridViewStyler.FormatColumn(_dgvReport3, "FullName", "Colaborador", fillWeight: 150f);
+            GridViewStyler.FormatColumn(_dgvReport3, "JobTitle", "Puesto", fillWeight: 145f);
+            GridViewStyler.FormatColumn(_dgvReport3, "BranchName", "Sucursal", fillWeight: 120f);
+            GridViewStyler.FormatColumn(_dgvReport3, "ContractsCreatedCount", "Contratos", "N0", alignRight: true, fillWeight: 75f);
+            GridViewStyler.FormatColumn(_dgvReport3, "TotalContractRevenue", "Facturación", "C2", alignRight: true, fillWeight: 105f);
+            GridViewStyler.FormatColumn(_dgvReport3, "InspectionsPerformedCount", "Inspecciones", "N0", alignRight: true, fillWeight: 82f);
+            GridViewStyler.FormatColumn(_dgvReport3, "MaintenanceOrdersHandledCount", "Órdenes Taller", "N0", alignRight: true, fillWeight: 85f);
         }
 
         private void FormatReport4Headers()
         {
-            if (_dgvReport4.Columns.Contains("UnitInternalCode")) _dgvReport4.Columns["UnitInternalCode"].HeaderText = "Cód. Unidad";
-            if (_dgvReport4.Columns.Contains("ModelName")) _dgvReport4.Columns["ModelName"].HeaderText = "Modelo";
-            if (_dgvReport4.Columns.Contains("BranchName")) _dgvReport4.Columns["BranchName"].HeaderText = "Sucursal";
-            if (_dgvReport4.Columns.Contains("CurrentHourMeter")) _dgvReport4.Columns["CurrentHourMeter"].HeaderText = "Horómetro Actual (h)";
-            if (_dgvReport4.Columns.Contains("HoursSinceLastMaintenance")) _dgvReport4.Columns["HoursSinceLastMaintenance"].HeaderText = "Horas desde Serv. (h)";
-            if (_dgvReport4.Columns.Contains("RemainingHoursBeforeService")) _dgvReport4.Columns["RemainingHoursBeforeService"].HeaderText = "Horas Remanentes (h)";
-            if (_dgvReport4.Columns.Contains("PctIntervalConsumed")) _dgvReport4.Columns["PctIntervalConsumed"].HeaderText = "% Consumido";
-            if (_dgvReport4.Columns.Contains("PreventiveAlertStatus")) _dgvReport4.Columns["PreventiveAlertStatus"].HeaderText = "Alerta Preventiva";
-            if (_dgvReport4.Columns.Contains("OrderFolio")) _dgvReport4.Columns["OrderFolio"].HeaderText = "Folio Orden Taller";
-            if (_dgvReport4.Columns.Contains("OrderStatus")) _dgvReport4.Columns["OrderStatus"].HeaderText = "Estatus Taller";
-            if (_dgvReport4.Columns.Contains("TechnicianName")) _dgvReport4.Columns["TechnicianName"].HeaderText = "Técnico";
+            GridViewStyler.HideColumns(_dgvReport4, "UnitId", "BranchId");
+            GridViewStyler.FormatColumn(_dgvReport4, "UnitInternalCode", "Unidad", fillWeight: 74f);
+            GridViewStyler.FormatColumn(_dgvReport4, "ModelName", "Modelo", fillWeight: 135f);
+            GridViewStyler.FormatColumn(_dgvReport4, "BranchName", "Sucursal", fillWeight: 105f);
+            GridViewStyler.FormatColumn(_dgvReport4, "CurrentHourMeter", "Horóm. (h)", "N1", alignRight: true, fillWeight: 78f);
+            GridViewStyler.FormatColumn(_dgvReport4, "HoursSinceLastMaintenance", "Uso (h)", "N1", alignRight: true, fillWeight: 72f);
+            GridViewStyler.FormatColumn(_dgvReport4, "RemainingHoursBeforeService", "Rest. (h)", "N1", alignRight: true, fillWeight: 72f);
+            GridViewStyler.FormatColumn(_dgvReport4, "PctIntervalConsumed", "% Uso", null, alignRight: true, fillWeight: 76f);
+            GridViewStyler.FormatColumn(_dgvReport4, "PreventiveAlertStatus", "Prioridad", fillWeight: 112f);
+            GridViewStyler.FormatColumn(_dgvReport4, "OrderFolio", "Orden Taller", fillWeight: 95f);
+            GridViewStyler.FormatColumn(_dgvReport4, "OrderStatus", "Estado Taller", fillWeight: 85f);
+            GridViewStyler.FormatColumn(_dgvReport4, "TechnicianName", "Técnico", fillWeight: 105f);
         }
 
         private void FormatReport5Headers()
         {
-            if (_dgvReport5.Columns.Contains("ContractYear")) _dgvReport5.Columns["ContractYear"].HeaderText = "Año";
-            if (_dgvReport5.Columns.Contains("ContractMonth")) _dgvReport5.Columns["ContractMonth"].HeaderText = "Mes";
-            if (_dgvReport5.Columns.Contains("BranchName")) _dgvReport5.Columns["BranchName"].HeaderText = "Sucursal";
-            if (_dgvReport5.Columns.Contains("ContractsCount")) _dgvReport5.Columns["ContractsCount"].HeaderText = "Contratos";
-            if (_dgvReport5.Columns.Contains("BaseRentalRevenue")) _dgvReport5.Columns["BaseRentalRevenue"].HeaderText = "Renta Base ($)";
-            if (_dgvReport5.Columns.Contains("TransportRevenue")) _dgvReport5.Columns["TransportRevenue"].HeaderText = "Fletes ($)";
-            if (_dgvReport5.Columns.Contains("SurchargesRevenue")) _dgvReport5.Columns["SurchargesRevenue"].HeaderText = "Recargos ($)";
-            if (_dgvReport5.Columns.Contains("TaxTotal")) _dgvReport5.Columns["TaxTotal"].HeaderText = "IVA ($)";
-            if (_dgvReport5.Columns.Contains("GrandTotalRevenue")) _dgvReport5.Columns["GrandTotalRevenue"].HeaderText = "Total Ingresos ($)";
+            GridViewStyler.HideColumns(_dgvReport5, "BranchId");
+            GridViewStyler.FormatColumn(_dgvReport5, "ContractYear", "Año", "N0", alignRight: true, fillWeight: 56f);
+            GridViewStyler.FormatColumn(_dgvReport5, "ContractMonth", "Mes", "N0", alignRight: true, fillWeight: 52f);
+            GridViewStyler.FormatColumn(_dgvReport5, "BranchName", "Sucursal", fillWeight: 135f);
+            GridViewStyler.FormatColumn(_dgvReport5, "ContractsCount", "Contratos", "N0", alignRight: true, fillWeight: 75f);
+            GridViewStyler.FormatColumn(_dgvReport5, "BaseRentalRevenue", "Renta Base", "C2", alignRight: true, fillWeight: 95f);
+            GridViewStyler.FormatColumn(_dgvReport5, "TransportRevenue", "Fletes", "C2", alignRight: true, fillWeight: 82f);
+            GridViewStyler.FormatColumn(_dgvReport5, "SurchargesRevenue", "Recargos", "C2", alignRight: true, fillWeight: 82f);
+            GridViewStyler.FormatColumn(_dgvReport5, "TaxTotal", "IVA", "C2", alignRight: true, fillWeight: 80f);
+            GridViewStyler.FormatColumn(_dgvReport5, "GrandTotalRevenue", "Total Ingresos", "C2", alignRight: true, fillWeight: 105f);
         }
 
         private void BtnExportCsv_Click(object? sender, EventArgs e)

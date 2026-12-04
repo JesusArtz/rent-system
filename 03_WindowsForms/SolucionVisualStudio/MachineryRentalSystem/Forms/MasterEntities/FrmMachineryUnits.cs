@@ -10,16 +10,16 @@ using MachineryRentalSystem.Utils.Helpers;
 namespace MachineryRentalSystem.Forms.MasterEntities
 {
     /// <summary>
-    /// Formulario de inventario de unidades físicas de maquinaria por número de serie,
-    /// horómetros de operación (h), odómetros (km), combustible (L), búsqueda multicriterio
-    /// y bitácora histórica de transiciones de estado y mantenimiento.
+    /// Inventario físico de unidades de maquinaria por número de serie, horómetro (h),
+    /// odómetro (km), combustible (L) y trazabilidad histórica de estados.
     /// </summary>
     public sealed class FrmMachineryUnits : Form
     {
         private readonly MachineryRepository _machineryRepo;
         private readonly CatalogRepository _catalogRepo;
+        private readonly ToolTip _toolTip = new();
 
-        // Barra de Búsqueda Multicriterio
+        // Filtros multicriterio (todos debidamente etiquetados)
         private ComboBox _cboFilterBranch = null!;
         private ComboBox _cboFilterCategory = null!;
         private ComboBox _cboFilterStatus = null!;
@@ -28,11 +28,18 @@ namespace MachineryRentalSystem.Forms.MasterEntities
         private TextBox _txtSearch = null!;
         private CheckBox _chkOnlyAvailableYard = null!;
         private Button _btnSearch = null!;
+        private Button _btnClearFilters = null!;
+        private Button _btnExportCsv = null!;
 
-        // Grilla de Unidades
         private DataGridView _dgvUnits = null!;
+        private Label _lblUnitsCount = null!;
 
-        // Editor de Ficha de Unidad
+        // Ficha de Unidad
+        private Panel _modeBanner = null!;
+        private Label _lblModeBanner = null!;
+        private Panel _maintStatusBanner = null!;
+        private Label _lblMaintStatus = null!;
+
         private TextBox _txtUnitId = null!;
         private TextBox _txtUnitInternalCode = null!;
         private TextBox _txtSerialNumber = null!;
@@ -49,13 +56,10 @@ namespace MachineryRentalSystem.Forms.MasterEntities
         private TextBox _txtGpsTrackerId = null!;
         private CheckBox _chkIsActive = null!;
 
-        // Botonera de Acciones
         private Button _btnNewUnit = null!;
         private Button _btnSaveUnit = null!;
         private Button _btnAdjust = null!;
-        private Button _btnExportCsv = null!;
 
-        // Grilla de Historial de Estados
         private DataGridView _dgvStatusHistory = null!;
 
         public FrmMachineryUnits(MachineryRepository? machineryRepo = null, CatalogRepository? catalogRepo = null)
@@ -71,301 +75,331 @@ namespace MachineryRentalSystem.Forms.MasterEntities
 
         private void InitializeComponent()
         {
-            Text = "Inventario de Unidades Físicas por Serie, Horómetro (h) y Odómetro (km) — MachineryRentalDB";
-            Size = new Size(1350, 850);
-            MinimumSize = new Size(1150, 720);
-            StartPosition = FormStartPosition.CenterParent;
-            Font = new Font("Segoe UI", 9.25f, FontStyle.Regular);
-            BackColor = GridViewStyler.CorporateSurfaceLight;
+            UITheme.ConfigureModuleForm(
+                this,
+                "Inventario de Unidades de Flota",
+                new Size(1360, 860),
+                new Size(1150, 720));
 
-            // 1. Encabezado Corporativo
-            var headerPanel = new Panel
-            {
-                Dock = DockStyle.Top,
-                Height = 65,
-                BackColor = GridViewStyler.CorporateDarkNavy,
-                Padding = new Padding(20, 10, 20, 10)
-            };
+            var headerPanel = UITheme.CreateModuleHeader(
+                "Inventario de Unidades de Flota",
+                "Control por número de serie, horómetro (h), odómetro (km), combustible (L), disponibilidad en patio e historial de estados.",
+                badgeText: "Parque de Maquinaria");
 
-            var lblTitle = new Label
-            {
-                Text = "Inventario de Unidades Físicas y Trazabilidad Operativa",
-                ForeColor = Color.White,
-                Font = new Font("Segoe UI", 13f, FontStyle.Bold),
-                AutoSize = true,
-                Location = new Point(16, 8)
-            };
+            var readOnlyBanner = UITheme.CreateReadOnlyNoticeBanner();
 
-            var lblSubtitle = new Label
-            {
-                Text = "Control de números de serie, horómetros (h), kilometraje (km), nivel de combustible (L), disponibilidad en patio y bitácora",
-                ForeColor = Color.FromArgb(200, 220, 245),
-                Font = new Font("Segoe UI", 8.75f, FontStyle.Regular),
-                AutoSize = true,
-                Location = new Point(18, 33)
-            };
-
-            headerPanel.Controls.Add(lblTitle);
-            headerPanel.Controls.Add(lblSubtitle);
-
-            // 2. Contenedor Dividido Principal
-            var mainSplit = new SplitContainer
+            var bodyWrap = new Panel
             {
                 Dock = DockStyle.Fill,
-                Orientation = Orientation.Vertical,
-                SplitterDistance = 770,
-                FixedPanel = FixedPanel.Panel2,
-                Padding = new Padding(10)
+                Padding = new Padding(16, 12, 16, 14),
+                BackColor = UITheme.CanvasBg
             };
 
-            // PANEL IZQUIERDO: Barra Multicriterio y Grilla de Unidades
-            var leftPanel = new Panel { Dock = DockStyle.Fill };
+            var mainSplit = UITheme.CreateSplitContainer(
+                Orientation.Vertical,
+                initialDistance: 740,
+                fixedPanel: FixedPanel.Panel2,
+                fixedPanel2Size: 440);
 
-            var filterBox = new GroupBox
-            {
-                Text = "Filtros de Búsqueda Multicriterio (usp_MachineryUnitsSearch / vw_AvailableMachineryUnits)",
-                Dock = DockStyle.Top,
-                Height = 100,
-                Font = new Font("Segoe UI", 8.75f, FontStyle.Bold),
-                ForeColor = GridViewStyler.CorporateDarkNavy,
-                Padding = new Padding(8, 4, 8, 4)
-            };
+            // IZQUIERDA: Filtros + Tabla de Unidades
+            var leftWrap = new Panel { Dock = DockStyle.Fill, BackColor = UITheme.CanvasBg };
+
+            var filterCard = UITheme.CreateCard("Filtros de Búsqueda", out var filterBody, bodyPadding: new Padding(12, 8, 12, 8));
+            filterCard.Dock = DockStyle.Top;
+            filterCard.Height = 160;
+            filterCard.Margin = new Padding(0, 0, 0, 10);
 
             var layoutFilters = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
-                ColumnCount = 6,
+                ColumnCount = 5,
                 RowCount = 2,
-                Padding = new Padding(2)
+                Padding = new Padding(0)
             };
+            layoutFilters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 22f));
+            layoutFilters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 22f));
+            layoutFilters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20f));
             layoutFilters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 18f));
             layoutFilters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 18f));
-            layoutFilters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 18f));
-            layoutFilters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 16f));
-            layoutFilters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 16f));
-            layoutFilters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 14f));
+            layoutFilters.RowStyles.Add(new RowStyle(SizeType.Absolute, 54f));
+            layoutFilters.RowStyles.Add(new RowStyle(SizeType.Absolute, 54f));
 
-            var lblBranch = new Label { Text = "Sucursal:", AutoSize = true, Anchor = AnchorStyles.Left, Font = new Font("Segoe UI", 8.25f) };
-            _cboFilterBranch = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill, Font = new Font("Segoe UI", 8.25f) };
+            _cboFilterBranch = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
+            _cboFilterBranch.SelectedIndexChanged += (_, _) => LoadData();
 
-            var lblCat = new Label { Text = "Categoría:", AutoSize = true, Anchor = AnchorStyles.Left, Font = new Font("Segoe UI", 8.25f) };
-            _cboFilterCategory = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill, Font = new Font("Segoe UI", 8.25f) };
+            _cboFilterCategory = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
+            _cboFilterCategory.SelectedIndexChanged += (_, _) => LoadData();
 
-            var lblStatus = new Label { Text = "Estado:", AutoSize = true, Anchor = AnchorStyles.Left, Font = new Font("Segoe UI", 8.25f) };
-            _cboFilterStatus = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill, Font = new Font("Segoe UI", 8.25f) };
+            _cboFilterStatus = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
+            _cboFilterStatus.SelectedIndexChanged += (_, _) => LoadData();
 
-            var lblWeight = new Label { Text = "Peso Mín (kg):", AutoSize = true, Anchor = AnchorStyles.Left, Font = new Font("Segoe UI", 8.25f) };
-            _numFilterMinWeight = new NumericUpDown { Minimum = 0, Maximum = 100000, Increment = 1000, Dock = DockStyle.Fill, Font = new Font("Segoe UI", 8.25f) };
+            _numFilterMinWeight = new NumericUpDown { Minimum = 0, Maximum = 100000, Increment = 1000, ThousandsSeparator = true };
+            _numFilterMaxDailyRate = new NumericUpDown { Minimum = 0, Maximum = 200000, Increment = 500, ThousandsSeparator = true };
 
-            var lblRate = new Label { Text = "Tarifa Máx ($):", AutoSize = true, Anchor = AnchorStyles.Left, Font = new Font("Segoe UI", 8.25f) };
-            _numFilterMaxDailyRate = new NumericUpDown { Minimum = 0, Maximum = 200000, Increment = 500, Dock = DockStyle.Fill, Font = new Font("Segoe UI", 8.25f) };
+            _txtSearch = new TextBox { PlaceholderText = "Código interno, número de serie o modelo..." };
+            _txtSearch.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) LoadData(); };
 
             _chkOnlyAvailableYard = new CheckBox
             {
-                Text = "Sólo Patio",
+                Text = "Sólo disponibles en patio",
                 AutoSize = true,
-                Anchor = AnchorStyles.Left,
-                Font = new Font("Segoe UI", 8.25f, FontStyle.Bold),
-                ForeColor = GridViewStyler.CorporateSuccessGreen
+                Font = new Font("Segoe UI", 8.75f, FontStyle.Bold),
+                ForeColor = UITheme.Success,
+                Dock = DockStyle.Bottom,
+                Margin = new Padding(4, 0, 4, 8)
             };
-            _chkOnlyAvailableYard.CheckedChanged += (s, e) => LoadData();
+            _chkOnlyAvailableYard.CheckedChanged += (_, _) => LoadData();
 
-            var lblSearch = new Label { Text = "Serie / Cód:", AutoSize = true, Anchor = AnchorStyles.Left, Font = new Font("Segoe UI", 8.25f) };
-            _txtSearch = new TextBox { Dock = DockStyle.Fill, Font = new Font("Segoe UI", 8.25f) };
-            _txtSearch.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) LoadData(); };
+            var filterBtnFlow = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                FlowDirection = FlowDirection.RightToLeft,
+                WrapContents = false,
+                Padding = new Padding(0, 16, 0, 0)
+            };
 
-            _btnSearch = GridViewStyler.CreateActionButton("Buscar", GridViewStyler.CorporatePrimaryBlue, 90, 26);
-            _btnSearch.Dock = DockStyle.Fill;
-            _btnSearch.Click += (s, e) => LoadData();
+            _btnExportCsv = UITheme.CreateSecondaryButton("CSV", 66, 30, _toolTip, "Exportar inventario actual a CSV");
+            _btnExportCsv.Margin = new Padding(4, 0, 0, 0);
+            _btnExportCsv.Click += (_, _) => GridViewStyler.ExportDataGridViewToCsv(_dgvUnits, "Inventario_Unidades_Maquinaria.csv");
 
-            // Fila 1
-            layoutFilters.Controls.Add(_cboFilterBranch, 0, 0);
-            layoutFilters.Controls.Add(_cboFilterCategory, 1, 0);
-            layoutFilters.Controls.Add(_cboFilterStatus, 2, 0);
-            layoutFilters.Controls.Add(_numFilterMinWeight, 3, 0);
-            layoutFilters.Controls.Add(_numFilterMaxDailyRate, 4, 0);
-            layoutFilters.Controls.Add(_chkOnlyAvailableYard, 5, 0);
+            _btnClearFilters = UITheme.CreateSecondaryButton("Limpiar", 76, 30, _toolTip, "Restablecer todos los filtros");
+            _btnClearFilters.Margin = new Padding(4, 0, 0, 0);
+            _btnClearFilters.Click += (_, _) => ResetFilters();
 
-            // Fila 2
-            layoutFilters.Controls.Add(_txtSearch, 0, 1);
-            layoutFilters.SetColumnSpan(_txtSearch, 3);
-            layoutFilters.Controls.Add(_btnSearch, 5, 1);
+            _btnSearch = UITheme.CreatePrimaryButton("Buscar", 80, 30);
+            _btnSearch.Margin = new Padding(0);
+            _btnSearch.Click += (_, _) => LoadData();
 
-            filterBox.Controls.Add(layoutFilters);
+            filterBtnFlow.Controls.Add(_btnExportCsv);
+            filterBtnFlow.Controls.Add(_btnClearFilters);
+            filterBtnFlow.Controls.Add(_btnSearch);
+
+            // Fila 1: 5 filtros con etiquetas claras
+            layoutFilters.Controls.Add(UITheme.CreateStackedField("Sucursal", _cboFilterBranch), 0, 0);
+            layoutFilters.Controls.Add(UITheme.CreateStackedField("Categoría", _cboFilterCategory), 1, 0);
+            layoutFilters.Controls.Add(UITheme.CreateStackedField("Estado", _cboFilterStatus), 2, 0);
+            layoutFilters.Controls.Add(UITheme.CreateStackedField("Peso mín. (kg)", _numFilterMinWeight), 3, 0);
+            layoutFilters.Controls.Add(UITheme.CreateStackedField("Tarifa máx. ($)", _numFilterMaxDailyRate), 4, 0);
+
+            // Fila 2: Texto + checkbox patio + botones
+            var searchField = UITheme.CreateStackedField("Buscar por serie, código o modelo", _txtSearch);
+            layoutFilters.Controls.Add(searchField, 0, 1);
+            layoutFilters.SetColumnSpan(searchField, 2);
+            layoutFilters.Controls.Add(_chkOnlyAvailableYard, 2, 1);
+            layoutFilters.Controls.Add(filterBtnFlow, 3, 1);
+            layoutFilters.SetColumnSpan(filterBtnFlow, 2);
+
+            filterBody.Controls.Add(layoutFilters);
+
+            var gridCard = UITheme.CreateCard("Unidades en Flota", out var gridBody, bodyPadding: new Padding(12, 8, 12, 0));
+            gridCard.Margin = new Padding(0, 10, 0, 0);
 
             _dgvUnits = new DataGridView { Dock = DockStyle.Fill };
             GridViewStyler.ApplyCorporateStyle(_dgvUnits, readOnly: true);
             _dgvUnits.SelectionChanged += DgvUnits_SelectionChanged;
 
-            leftPanel.Controls.Add(_dgvUnits);
-            leftPanel.Controls.Add(filterBox);
-            mainSplit.Panel1.Controls.Add(leftPanel);
+            var footer = UITheme.CreateGridFooter(out _lblUnitsCount);
 
-            // PANEL DERECHO: Editor de Ficha de Unidad y Bitácora Histórica
-            var rightPanel = new Panel
-            {
-                Dock = DockStyle.Fill,
-                AutoScroll = true,
-                Padding = new Padding(6, 0, 0, 0)
-            };
+            gridBody.Controls.Add(_dgvUnits);
+            gridBody.Controls.Add(footer);
 
-            var grpEditor = new GroupBox
-            {
-                Text = "Ficha de la Unidad de Maquinaria",
-                Dock = DockStyle.Top,
-                Height = 490,
-                Font = new Font("Segoe UI", 9.25f, FontStyle.Bold),
-                ForeColor = GridViewStyler.CorporateDarkNavy,
-                Padding = new Padding(10)
-            };
+            var spacer = new Panel { Dock = DockStyle.Top, Height = 10, BackColor = UITheme.CanvasBg };
+
+            leftWrap.Controls.Add(gridCard);
+            leftWrap.Controls.Add(spacer);
+            leftWrap.Controls.Add(filterCard);
+            mainSplit.Panel1.Controls.Add(leftWrap);
+
+            // DERECHA: Ficha de Unidad + Historial de Estados
+            var editorCard = UITheme.CreateCard(
+                "Ficha de la Unidad",
+                out var rightBody,
+                subtitle: "Lecturas métricas en tiempo real e historial de movimientos de estado.",
+                accentColor: UITheme.Primary,
+                bodyPadding: new Padding(14, 10, 14, 12));
+
+            var rightScroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = UITheme.CardBg };
+            _modeBanner = UITheme.CreateEditorModeBanner(out _lblModeBanner);
+            _maintStatusBanner = UITheme.CreateBanner("Horas acumuladas desde último servicio: 0.0 h", BannerKind.Neutral, out _lblMaintStatus, height: 32);
 
             var layoutEditor = new TableLayoutPanel
             {
-                Dock = DockStyle.Fill,
+                Dock = DockStyle.Top,
+                Height = 640,
                 ColumnCount = 2,
-                RowCount = 15,
-                Padding = new Padding(4)
+                RowCount = 18,
+                Padding = new Padding(0, 4, 6, 4)
             };
-            layoutEditor.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 42f));
-            layoutEditor.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 58f));
+            layoutEditor.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 146f));
+            layoutEditor.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
 
-            var lblId = new Label { Text = "ID Unidad:", AutoSize = true, Anchor = AnchorStyles.Left, Font = new Font("Segoe UI", 8.5f) };
-            _txtUnitId = new TextBox { ReadOnly = true, BackColor = Color.FromArgb(235, 238, 242), Dock = DockStyle.Fill };
+            int[] heights =
+            {
+                28, 34, 34, 34, 34, 34, 34, // Sec 1 + 6
+                28, 34, 34, 34,             // Sec 2 + 3
+                28, 34, 34, 34, 34, 34, 28  // Sec 3 + 5 + check
+            };
+            foreach (int h in heights)
+                layoutEditor.RowStyles.Add(new RowStyle(SizeType.Absolute, h));
 
-            var lblCode = new Label { Text = "Código Interno *:", AutoSize = true, Anchor = AnchorStyles.Left, Font = new Font("Segoe UI", 8.5f) };
-            _txtUnitInternalCode = new TextBox { MaxLength = 30, Dock = DockStyle.Fill };
+            var sec1 = UITheme.CreateSectionDivider("1. Identificación y Ubicación");
+            layoutEditor.Controls.Add(sec1, 0, 0);
+            layoutEditor.SetColumnSpan(sec1, 2);
 
-            var lblSerial = new Label { Text = "No. de Serie *:", AutoSize = true, Anchor = AnchorStyles.Left, Font = new Font("Segoe UI", 8.5f) };
-            _txtSerialNumber = new TextBox { MaxLength = 50, Dock = DockStyle.Fill };
-
-            var lblModel = new Label { Text = "Modelo Base *:", AutoSize = true, Anchor = AnchorStyles.Left, Font = new Font("Segoe UI", 8.5f) };
+            _txtUnitId = new TextBox { ReadOnly = true, BackColor = UITheme.ReadOnlyBg, Dock = DockStyle.Fill, PlaceholderText = "Automático" };
+            _txtUnitInternalCode = new TextBox { MaxLength = 30, Dock = DockStyle.Fill, CharacterCasing = CharacterCasing.Upper, PlaceholderText = "Ej. UNI-042" };
+            _txtSerialNumber = new TextBox { MaxLength = 50, Dock = DockStyle.Fill, CharacterCasing = CharacterCasing.Upper, PlaceholderText = "Número de serie del fabricante" };
             _cboModel = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
-
-            var lblUnitStatus = new Label { Text = "Estado de Unidad *:", AutoSize = true, Anchor = AnchorStyles.Left, Font = new Font("Segoe UI", 8.5f) };
             _cboUnitStatus = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
-
-            var lblBranchUnit = new Label { Text = "Sucursal Actual *:", AutoSize = true, Anchor = AnchorStyles.Left, Font = new Font("Segoe UI", 8.5f) };
             _cboCurrentBranch = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
 
-            var lblYear = new Label { Text = "Año Fabricación *:", AutoSize = true, Anchor = AnchorStyles.Left, Font = new Font("Segoe UI", 8.5f) };
+            layoutEditor.Controls.Add(UITheme.CreateFieldLabel("ID Unidad:"), 0, 1);
+            layoutEditor.Controls.Add(_txtUnitId, 1, 1);
+            layoutEditor.Controls.Add(UITheme.CreateFieldLabel("Código interno", required: true), 0, 2);
+            layoutEditor.Controls.Add(_txtUnitInternalCode, 1, 2);
+            layoutEditor.Controls.Add(UITheme.CreateFieldLabel("No. de serie", required: true), 0, 3);
+            layoutEditor.Controls.Add(_txtSerialNumber, 1, 3);
+            layoutEditor.Controls.Add(UITheme.CreateFieldLabel("Modelo", required: true), 0, 4);
+            layoutEditor.Controls.Add(_cboModel, 1, 4);
+            layoutEditor.Controls.Add(UITheme.CreateFieldLabel("Estado actual", required: true), 0, 5);
+            layoutEditor.Controls.Add(_cboUnitStatus, 1, 5);
+            layoutEditor.Controls.Add(UITheme.CreateFieldLabel("Sucursal", required: true), 0, 6);
+            layoutEditor.Controls.Add(_cboCurrentBranch, 1, 6);
+
+            var sec2 = UITheme.CreateSectionDivider("2. Datos de Adquisición");
+            layoutEditor.Controls.Add(sec2, 0, 7);
+            layoutEditor.SetColumnSpan(sec2, 2);
+
             _numManufactureYear = new NumericUpDown { Minimum = 2000, Maximum = 2030, DecimalPlaces = 0, Value = 2024, Dock = DockStyle.Fill };
-
-            var lblAcqDate = new Label { Text = "Fecha Adquisición:", AutoSize = true, Anchor = AnchorStyles.Left, Font = new Font("Segoe UI", 8.5f) };
             _dtpAcquisitionDate = new DateTimePicker { Format = DateTimePickerFormat.Short, Dock = DockStyle.Fill };
+            _numAcquisitionCost = new NumericUpDown { Minimum = 0, Maximum = 20000000, DecimalPlaces = 2, Increment = 50000, ThousandsSeparator = true, Value = 1500000m, Dock = DockStyle.Fill };
 
-            var lblCost = new Label { Text = "Costo Adquisición ($):", AutoSize = true, Anchor = AnchorStyles.Left, Font = new Font("Segoe UI", 8.5f) };
-            _numAcquisitionCost = new NumericUpDown { Minimum = 0, Maximum = 20000000, DecimalPlaces = 2, Increment = 50000, Value = 1500000m, Dock = DockStyle.Fill };
+            layoutEditor.Controls.Add(UITheme.CreateFieldLabel("Año fabricación", required: true), 0, 8);
+            layoutEditor.Controls.Add(_numManufactureYear, 1, 8);
+            layoutEditor.Controls.Add(UITheme.CreateFieldLabel("Fecha compra:"), 0, 9);
+            layoutEditor.Controls.Add(_dtpAcquisitionDate, 1, 9);
+            layoutEditor.Controls.Add(UITheme.CreateFieldLabel("Costo ($ MXN):"), 0, 10);
+            layoutEditor.Controls.Add(_numAcquisitionCost, 1, 10);
 
-            var lblHour = new Label { Text = "Horómetro Actual (h) *:", AutoSize = true, Anchor = AnchorStyles.Left, Font = new Font("Segoe UI", 8.5f) };
-            _numCurrentHourMeter = new NumericUpDown { Minimum = 0, Maximum = 100000, DecimalPlaces = 2, Increment = 10, Value = 0m, Dock = DockStyle.Fill };
+            var sec3 = UITheme.CreateSectionDivider("3. Lecturas Técnicas y Rastreo (SI)");
+            layoutEditor.Controls.Add(sec3, 0, 11);
+            layoutEditor.SetColumnSpan(sec3, 2);
 
-            var lblLastMaint = new Label { Text = "Último Mtto (h) *:", AutoSize = true, Anchor = AnchorStyles.Left, Font = new Font("Segoe UI", 8.5f) };
-            _numLastMaintenanceHourMeter = new NumericUpDown { Minimum = 0, Maximum = 100000, DecimalPlaces = 2, Increment = 10, Value = 0m, Dock = DockStyle.Fill };
+            _numCurrentHourMeter = new NumericUpDown { Minimum = 0, Maximum = 100000, DecimalPlaces = 2, Increment = 10, ThousandsSeparator = true, Value = 0m, Dock = DockStyle.Fill };
+            _numCurrentHourMeter.ValueChanged += (_, _) => UpdateMaintenanceBanner();
 
-            var lblOdom = new Label { Text = "Odómetro Actual (km):", AutoSize = true, Anchor = AnchorStyles.Left, Font = new Font("Segoe UI", 8.5f) };
-            _numCurrentOdometerKm = new NumericUpDown { Minimum = 0, Maximum = 1000000, DecimalPlaces = 2, Increment = 50, Value = 0m, Dock = DockStyle.Fill };
+            _numLastMaintenanceHourMeter = new NumericUpDown { Minimum = 0, Maximum = 100000, DecimalPlaces = 2, Increment = 10, ThousandsSeparator = true, Value = 0m, Dock = DockStyle.Fill };
+            _numLastMaintenanceHourMeter.ValueChanged += (_, _) => UpdateMaintenanceBanner();
 
-            var lblFuel = new Label { Text = "Nivel Combustible (L):", AutoSize = true, Anchor = AnchorStyles.Left, Font = new Font("Segoe UI", 8.5f) };
+            _numCurrentOdometerKm = new NumericUpDown { Minimum = 0, Maximum = 1000000, DecimalPlaces = 2, Increment = 50, ThousandsSeparator = true, Value = 0m, Dock = DockStyle.Fill };
             _numCurrentFuelLevelLiters = new NumericUpDown { Minimum = 0, Maximum = 2000, DecimalPlaces = 2, Increment = 10, Value = 150m, Dock = DockStyle.Fill };
+            _txtGpsTrackerId = new TextBox { MaxLength = 50, Dock = DockStyle.Fill, PlaceholderText = "ID de rastreador GPS (opcional)" };
+            _chkIsActive = new CheckBox { Text = "Unidad activa en parque de maquinaria", AutoSize = true, Checked = true, Anchor = AnchorStyles.Left, Font = UITheme.FontBody };
 
-            var lblGps = new Label { Text = "ID Rastreador GPS:", AutoSize = true, Anchor = AnchorStyles.Left, Font = new Font("Segoe UI", 8.5f) };
-            _txtGpsTrackerId = new TextBox { MaxLength = 50, Dock = DockStyle.Fill };
+            layoutEditor.Controls.Add(UITheme.CreateFieldLabel("Horómetro (h)", required: true), 0, 12);
+            layoutEditor.Controls.Add(_numCurrentHourMeter, 1, 12);
+            layoutEditor.Controls.Add(UITheme.CreateFieldLabel("Último mtto. (h)", required: true), 0, 13);
+            layoutEditor.Controls.Add(_numLastMaintenanceHourMeter, 1, 13);
+            layoutEditor.Controls.Add(UITheme.CreateFieldLabel("Odómetro (km):"), 0, 14);
+            layoutEditor.Controls.Add(_numCurrentOdometerKm, 1, 14);
+            layoutEditor.Controls.Add(UITheme.CreateFieldLabel("Combustible (L):"), 0, 15);
+            layoutEditor.Controls.Add(_numCurrentFuelLevelLiters, 1, 15);
+            layoutEditor.Controls.Add(UITheme.CreateFieldLabel("Rastreador GPS:"), 0, 16);
+            layoutEditor.Controls.Add(_txtGpsTrackerId, 1, 16);
+            layoutEditor.Controls.Add(_chkIsActive, 1, 17);
 
-            _chkIsActive = new CheckBox
-            {
-                Text = "Unidad Activa en Parque de Maquinaria",
-                AutoSize = true,
-                Checked = true,
-                Dock = DockStyle.Fill,
-                Font = new Font("Segoe UI", 8.5f)
-            };
+            _btnNewUnit = UITheme.CreateSecondaryButton("+ Nueva Unidad", 140, 36);
+            _btnNewUnit.Click += (_, _) => ClearUnitEditor();
 
-            layoutEditor.Controls.Add(lblId, 0, 0);
-            layoutEditor.Controls.Add(_txtUnitId, 1, 0);
-            layoutEditor.Controls.Add(lblCode, 0, 1);
-            layoutEditor.Controls.Add(_txtUnitInternalCode, 1, 1);
-            layoutEditor.Controls.Add(lblSerial, 0, 2);
-            layoutEditor.Controls.Add(_txtSerialNumber, 1, 2);
-            layoutEditor.Controls.Add(lblModel, 0, 3);
-            layoutEditor.Controls.Add(_cboModel, 1, 3);
-            layoutEditor.Controls.Add(lblUnitStatus, 0, 4);
-            layoutEditor.Controls.Add(_cboUnitStatus, 1, 4);
-            layoutEditor.Controls.Add(lblBranchUnit, 0, 5);
-            layoutEditor.Controls.Add(_cboCurrentBranch, 1, 5);
-            layoutEditor.Controls.Add(lblYear, 0, 6);
-            layoutEditor.Controls.Add(_numManufactureYear, 1, 6);
-            layoutEditor.Controls.Add(lblAcqDate, 0, 7);
-            layoutEditor.Controls.Add(_dtpAcquisitionDate, 1, 7);
-            layoutEditor.Controls.Add(lblCost, 0, 8);
-            layoutEditor.Controls.Add(_numAcquisitionCost, 1, 8);
-            layoutEditor.Controls.Add(lblHour, 0, 9);
-            layoutEditor.Controls.Add(_numCurrentHourMeter, 1, 9);
-            layoutEditor.Controls.Add(lblLastMaint, 0, 10);
-            layoutEditor.Controls.Add(_numLastMaintenanceHourMeter, 1, 10);
-            layoutEditor.Controls.Add(lblOdom, 0, 11);
-            layoutEditor.Controls.Add(_numCurrentOdometerKm, 1, 11);
-            layoutEditor.Controls.Add(lblFuel, 0, 12);
-            layoutEditor.Controls.Add(_numCurrentFuelLevelLiters, 1, 12);
-            layoutEditor.Controls.Add(lblGps, 0, 13);
-            layoutEditor.Controls.Add(_txtGpsTrackerId, 1, 13);
-            layoutEditor.Controls.Add(_chkIsActive, 1, 14);
-
-            grpEditor.Controls.Add(layoutEditor);
-
-            // Botonera de Acciones
-            var actionFlow = new FlowLayoutPanel
-            {
-                Dock = DockStyle.Top,
-                Height = 145,
-                FlowDirection = FlowDirection.TopDown,
-                WrapContents = false,
-                Padding = new Padding(0, 8, 0, 0)
-            };
-
-            _btnNewUnit = GridViewStyler.CreateActionButton("Nueva Unidad / Limpiar", GridViewStyler.CorporatePrimaryBlue, 420, 30);
-            _btnNewUnit.Click += (s, e) => ClearUnitEditor();
-
-            _btnSaveUnit = GridViewStyler.CreateActionButton("Guardar Unidad", GridViewStyler.CorporateSuccessGreen, 420, 32);
+            _btnSaveUnit = UITheme.CreateSuccessButton("Guardar Unidad", 140, 36);
             _btnSaveUnit.Click += BtnSaveUnit_Click;
 
-            _btnAdjust = GridViewStyler.CreateActionButton("Ajustar Tarifa / Baja Técnica (usp)", GridViewStyler.CorporateAccentAmber, 420, 30);
+            _btnAdjust = UITheme.CreateDangerButton("Registrar Baja Técnica", 160, 36, _toolTip, "Da de baja definitiva la unidad seleccionada (Supervisores y Administradores)");
             _btnAdjust.Click += BtnAdjust_Click;
 
-            _btnExportCsv = GridViewStyler.CreateActionButton("Exportar Unidades CSV", GridViewStyler.CorporateDarkNavy, 420, 30);
-            _btnExportCsv.Click += (s, e) => GridViewStyler.ExportDataGridViewToCsv(_dgvUnits, "Inventario_Unidades_Maquinaria.csv");
+            var actions = UITheme.CreateActionGrid(2, _btnNewUnit, _btnSaveUnit, _btnAdjust);
 
-            actionFlow.Controls.Add(_btnNewUnit);
-            actionFlow.Controls.Add(_btnSaveUnit);
-            actionFlow.Controls.Add(_btnAdjust);
-            actionFlow.Controls.Add(_btnExportCsv);
+            // Historial de estados al pie del panel derecho
+            var historyHeader = UITheme.CreateSectionDivider("Historial de Cambios de Estado");
+            historyHeader.Dock = DockStyle.Top;
 
-            // Panel Inferior Derecho: Bitácora de Estados
-            var grpHistory = new GroupBox
+            var historyWrap = new Panel
             {
-                Text = "Bitácora Histórica de Estados y Horómetros (dbo.UnitStatusHistory)",
                 Dock = DockStyle.Top,
-                Height = 190,
-                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
-                ForeColor = GridViewStyler.CorporateDarkNavy,
-                Padding = new Padding(8)
+                Height = 195,
+                Padding = new Padding(0, 4, 0, 4)
             };
-
             _dgvStatusHistory = new DataGridView { Dock = DockStyle.Fill };
             GridViewStyler.ApplyCorporateStyle(_dgvStatusHistory, readOnly: true);
-            grpHistory.Controls.Add(_dgvStatusHistory);
+            historyWrap.Controls.Add(_dgvStatusHistory);
 
-            rightPanel.Controls.Add(grpHistory);
-            rightPanel.Controls.Add(actionFlow);
-            rightPanel.Controls.Add(grpEditor);
-            mainSplit.Panel2.Controls.Add(rightPanel);
+            rightScroll.Controls.Add(historyWrap);
+            rightScroll.Controls.Add(historyHeader);
+            rightScroll.Controls.Add(actions);
+            rightScroll.Controls.Add(layoutEditor);
+            rightScroll.Controls.Add(_maintStatusBanner);
+            rightScroll.Controls.Add(_modeBanner);
+            rightBody.Controls.Add(rightScroll);
 
-            Controls.Add(mainSplit);
+            mainSplit.Panel2.Controls.Add(editorCard);
+            bodyWrap.Controls.Add(mainSplit);
+
+            Controls.Add(bodyWrap);
+            if (readOnlyBanner != null) Controls.Add(readOnlyBanner);
             Controls.Add(headerPanel);
+        }
+
+        private void UpdateMaintenanceBanner()
+        {
+            if (_maintStatusBanner == null || _lblMaintStatus == null) return;
+            decimal diff = _numCurrentHourMeter.Value - _numLastMaintenanceHourMeter.Value;
+
+            if (diff < 0m)
+            {
+                _maintStatusBanner.BackColor = UITheme.DangerTint;
+                _lblMaintStatus.ForeColor = UITheme.Danger;
+                _lblMaintStatus.Text = "⚠ El horómetro actual no puede ser menor al del último servicio.";
+                if (_maintStatusBanner.Controls.Count > 1) _maintStatusBanner.Controls[1].BackColor = UITheme.Danger;
+            }
+            else if (diff >= 225m)
+            {
+                _maintStatusBanner.BackColor = UITheme.DangerTint;
+                _lblMaintStatus.ForeColor = UITheme.Danger;
+                _lblMaintStatus.Text = $"⚠ {diff:N1} h desde el último servicio — Requiere mantenimiento preventivo pronto.";
+                if (_maintStatusBanner.Controls.Count > 1) _maintStatusBanner.Controls[1].BackColor = UITheme.Danger;
+            }
+            else if (diff >= 180m)
+            {
+                _maintStatusBanner.BackColor = UITheme.WarningTint;
+                _lblMaintStatus.ForeColor = UITheme.Warning;
+                _lblMaintStatus.Text = $"● {diff:N1} h trabajadas desde el último servicio — Próxima a revisión.";
+                if (_maintStatusBanner.Controls.Count > 1) _maintStatusBanner.Controls[1].BackColor = UITheme.WarningAccent;
+            }
+            else
+            {
+                _maintStatusBanner.BackColor = UITheme.SuccessTint;
+                _lblMaintStatus.ForeColor = UITheme.Success;
+                _lblMaintStatus.Text = $"✓ {diff:N1} h trabajadas desde el último mantenimiento preventivo.";
+                if (_maintStatusBanner.Controls.Count > 1) _maintStatusBanner.Controls[1].BackColor = UITheme.Success;
+            }
+        }
+
+        private void ResetFilters()
+        {
+            if (_cboFilterBranch.Items.Count > 0) _cboFilterBranch.SelectedIndex = 0;
+            if (_cboFilterCategory.Items.Count > 0) _cboFilterCategory.SelectedIndex = 0;
+            if (_cboFilterStatus.Items.Count > 0) _cboFilterStatus.SelectedIndex = 0;
+            _numFilterMinWeight.Value = 0;
+            _numFilterMaxDailyRate.Value = 0;
+            _txtSearch.Text = string.Empty;
+            _chkOnlyAvailableYard.Checked = false;
+            LoadData();
         }
 
         private void ApplyPermissions()
         {
             PermissionGuardService.ApplyCrudPermissions(_btnSaveUnit, null, allowOperatorWrite: true);
+            _btnNewUnit.Enabled = _btnSaveUnit.Enabled;
             _btnAdjust.Enabled = PermissionGuardService.IsAdmin() || PermissionGuardService.IsSupervisor();
         }
 
@@ -374,51 +408,38 @@ namespace MachineryRentalSystem.Forms.MasterEntities
             try
             {
                 var dtBranches = _catalogRepo.GetBranches(onlyActive: true);
-
-                _cboCurrentBranch.DataSource = dtBranches.Copy();
-                _cboCurrentBranch.DisplayMember = "BranchName";
-                _cboCurrentBranch.ValueMember = "BranchId";
+                UITheme.BindCombo(_cboCurrentBranch, dtBranches.Copy(), "BranchName", "BranchId");
 
                 var dtBranchFilter = dtBranches.Copy();
                 var allBranch = dtBranchFilter.NewRow();
                 allBranch["BranchId"] = 0;
-                allBranch["BranchName"] = "(Todas las Sucursales)";
+                allBranch["BranchName"] = "Todas las sucursales";
                 dtBranchFilter.Rows.InsertAt(allBranch, 0);
-                _cboFilterBranch.DataSource = dtBranchFilter;
-                _cboFilterBranch.DisplayMember = "BranchName";
-                _cboFilterBranch.ValueMember = "BranchId";
+                UITheme.BindCombo(_cboFilterBranch, dtBranchFilter, "BranchName", "BranchId");
                 _cboFilterBranch.SelectedIndex = 0;
 
                 var dtCategories = _catalogRepo.GetCategories(onlyActive: true);
                 var dtCatFilter = dtCategories.Copy();
                 var allCat = dtCatFilter.NewRow();
                 allCat["CategoryId"] = 0;
-                allCat["CategoryName"] = "(Todas las Categorías)";
+                allCat["CategoryName"] = "Todas las categorías";
                 dtCatFilter.Rows.InsertAt(allCat, 0);
-                _cboFilterCategory.DataSource = dtCatFilter;
-                _cboFilterCategory.DisplayMember = "CategoryName";
-                _cboFilterCategory.ValueMember = "CategoryId";
+                UITheme.BindCombo(_cboFilterCategory, dtCatFilter, "CategoryName", "CategoryId");
                 _cboFilterCategory.SelectedIndex = 0;
 
                 var dtStatuses = _catalogRepo.GetUnitStatuses();
-                _cboUnitStatus.DataSource = dtStatuses.Copy();
-                _cboUnitStatus.DisplayMember = "StatusName";
-                _cboUnitStatus.ValueMember = "UnitStatusId";
+                UITheme.BindCombo(_cboUnitStatus, dtStatuses.Copy(), "StatusName", "UnitStatusId");
 
                 var dtStatusFilter = dtStatuses.Copy();
                 var allStat = dtStatusFilter.NewRow();
                 allStat["UnitStatusId"] = 0;
-                allStat["StatusName"] = "(Todos los Estados)";
+                allStat["StatusName"] = "Todos los estados";
                 dtStatusFilter.Rows.InsertAt(allStat, 0);
-                _cboFilterStatus.DataSource = dtStatusFilter;
-                _cboFilterStatus.DisplayMember = "StatusName";
-                _cboFilterStatus.ValueMember = "UnitStatusId";
+                UITheme.BindCombo(_cboFilterStatus, dtStatusFilter, "StatusName", "UnitStatusId");
                 _cboFilterStatus.SelectedIndex = 0;
 
                 var dtModels = _machineryRepo.GetMachineryModels(onlyActive: true);
-                _cboModel.DataSource = dtModels;
-                _cboModel.DisplayMember = "ModelName";
-                _cboModel.ValueMember = "ModelId";
+                UITheme.BindCombo(_cboModel, dtModels, "ModelName", "ModelId");
             }
             catch (Exception ex)
             {
@@ -439,35 +460,26 @@ namespace MachineryRentalSystem.Forms.MasterEntities
                 decimal? maxRate = _numFilterMaxDailyRate.Value > 0 ? _numFilterMaxDailyRate.Value : null;
                 string? search = string.IsNullOrWhiteSpace(_txtSearch.Text) ? null : _txtSearch.Text.Trim();
 
-                DataTable table;
-                if (_chkOnlyAvailableYard.Checked)
-                {
-                    table = _machineryRepo.GetAvailableMachineryUnitsView(branchId);
-                }
-                else
-                {
-                    table = _machineryRepo.SearchMachineryUnits(branchId, categoryId, statusId, minWeight, maxRate, search);
-                }
+                DataTable table = _chkOnlyAvailableYard.Checked
+                    ? _machineryRepo.GetAvailableMachineryUnitsView(branchId)
+                    : _machineryRepo.SearchMachineryUnits(branchId, categoryId, statusId, minWeight, maxRate, search);
 
                 _dgvUnits.DataSource = table;
 
-                if (_dgvUnits.Columns.Contains("UnitId")) _dgvUnits.Columns["UnitId"].HeaderText = "ID";
-                if (_dgvUnits.Columns.Contains("UnitInternalCode")) _dgvUnits.Columns["UnitInternalCode"].HeaderText = "Cód. Interno";
-                if (_dgvUnits.Columns.Contains("SerialNumber")) _dgvUnits.Columns["SerialNumber"].HeaderText = "No. Serie";
-                if (_dgvUnits.Columns.Contains("ModelName")) _dgvUnits.Columns["ModelName"].HeaderText = "Modelo";
-                if (_dgvUnits.Columns.Contains("CategoryName")) _dgvUnits.Columns["CategoryName"].HeaderText = "Categoría";
-                if (_dgvUnits.Columns.Contains("StatusName")) _dgvUnits.Columns["StatusName"].HeaderText = "Estado";
-                if (_dgvUnits.Columns.Contains("CurrentHourMeter")) _dgvUnits.Columns["CurrentHourMeter"].HeaderText = "Horómetro (h)";
-                if (_dgvUnits.Columns.Contains("CurrentOdometerKm")) _dgvUnits.Columns["CurrentOdometerKm"].HeaderText = "Odómetro (km)";
-                if (_dgvUnits.Columns.Contains("DailyRentalRate")) _dgvUnits.Columns["DailyRentalRate"].HeaderText = "Tarifa Día ($)";
-                if (_dgvUnits.Columns.Contains("BranchName")) _dgvUnits.Columns["BranchName"].HeaderText = "Sucursal";
+                GridViewStyler.HideColumns(_dgvUnits, "ModelId", "UnitStatusId", "CurrentBranchId", "BranchId", "StatusCode");
 
-                // Ocultar columnas técnicas
-                if (_dgvUnits.Columns.Contains("ModelId")) _dgvUnits.Columns["ModelId"].Visible = false;
-                if (_dgvUnits.Columns.Contains("UnitStatusId")) _dgvUnits.Columns["UnitStatusId"].Visible = false;
-                if (_dgvUnits.Columns.Contains("CurrentBranchId")) _dgvUnits.Columns["CurrentBranchId"].Visible = false;
-                if (_dgvUnits.Columns.Contains("BranchId")) _dgvUnits.Columns["BranchId"].Visible = false;
-                if (_dgvUnits.Columns.Contains("StatusCode")) _dgvUnits.Columns["StatusCode"].Visible = false;
+                GridViewStyler.FormatColumn(_dgvUnits, "UnitId", "ID", fillWeight: 36f);
+                GridViewStyler.FormatColumn(_dgvUnits, "UnitInternalCode", "Cód. Interno", fillWeight: 82f);
+                GridViewStyler.FormatColumn(_dgvUnits, "SerialNumber", "No. Serie", fillWeight: 98f);
+                GridViewStyler.FormatColumn(_dgvUnits, "ModelName", "Modelo", fillWeight: 140f);
+                GridViewStyler.FormatColumn(_dgvUnits, "CategoryName", "Categoría", fillWeight: 105f);
+                GridViewStyler.FormatColumn(_dgvUnits, "StatusName", "Estado", fillWeight: 95f);
+                GridViewStyler.FormatColumn(_dgvUnits, "CurrentHourMeter", "Horómetro (h)", "N1", alignRight: true, fillWeight: 85f);
+                GridViewStyler.FormatColumn(_dgvUnits, "CurrentOdometerKm", "Odóm. (km)", "N0", alignRight: true, fillWeight: 78f);
+                GridViewStyler.FormatColumn(_dgvUnits, "DailyRentalRate", "Tarifa Día", "C2", alignRight: true, fillWeight: 92f);
+                GridViewStyler.FormatColumn(_dgvUnits, "BranchName", "Sucursal", fillWeight: 110f);
+
+                UITheme.UpdateGridCount(_lblUnitsCount, table.Rows.Count, "unidad", "unidades");
 
                 if (table.Rows.Count > 0)
                 {
@@ -492,17 +504,16 @@ namespace MachineryRentalSystem.Forms.MasterEntities
 
         private void DgvUnits_SelectionChanged(object? sender, EventArgs e)
         {
-            if (_dgvUnits.CurrentRow == null || _dgvUnits.CurrentRow.DataBoundItem == null)
-                return;
-
-            if (_dgvUnits.CurrentRow.DataBoundItem is DataRowView rowView)
+            if (_dgvUnits.CurrentRow?.DataBoundItem is DataRowView rowView)
             {
                 var row = rowView.Row;
                 int unitId = Convert.ToInt32(row["UnitId"]);
+                string code = row["UnitInternalCode"].ToString() ?? string.Empty;
+                string serial = row["SerialNumber"].ToString() ?? string.Empty;
 
                 _txtUnitId.Text = unitId.ToString();
-                _txtUnitInternalCode.Text = row["UnitInternalCode"].ToString();
-                _txtSerialNumber.Text = row["SerialNumber"].ToString();
+                _txtUnitInternalCode.Text = code;
+                _txtSerialNumber.Text = serial;
 
                 if (row.Table.Columns.Contains("ModelId") && row["ModelId"] != DBNull.Value)
                     _cboModel.SelectedValue = Convert.ToInt32(row["ModelId"]);
@@ -516,7 +527,7 @@ namespace MachineryRentalSystem.Forms.MasterEntities
                     _cboCurrentBranch.SelectedValue = Convert.ToInt32(row["BranchId"]);
 
                 if (row.Table.Columns.Contains("ManufactureYear") && row["ManufactureYear"] != DBNull.Value)
-                    _numManufactureYear.Value = Convert.ToDecimal(row["ManufactureYear"]);
+                    _numManufactureYear.Value = Math.Clamp(Convert.ToDecimal(row["ManufactureYear"]), 2000m, 2030m);
 
                 if (row.Table.Columns.Contains("AcquisitionDate") && row["AcquisitionDate"] != DBNull.Value)
                     _dtpAcquisitionDate.Value = Convert.ToDateTime(row["AcquisitionDate"]);
@@ -542,7 +553,8 @@ namespace MachineryRentalSystem.Forms.MasterEntities
                 if (row.Table.Columns.Contains("IsActive"))
                     _chkIsActive.Checked = row["IsActive"] != DBNull.Value && Convert.ToBoolean(row["IsActive"]);
 
-                // Cargar bitácora histórica
+                UITheme.SetEditorMode(_modeBanner, _lblModeBanner, isNew: false, $"{code} · Serie {serial}");
+                UpdateMaintenanceBanner();
                 LoadUnitStatusHistory(unitId);
             }
         }
@@ -554,24 +566,21 @@ namespace MachineryRentalSystem.Forms.MasterEntities
                 var historyTable = _machineryRepo.GetUnitStatusHistory(unitId);
                 _dgvStatusHistory.DataSource = historyTable;
 
-                if (_dgvStatusHistory.Columns.Contains("StatusHistoryId")) _dgvStatusHistory.Columns["StatusHistoryId"].HeaderText = "ID";
-                if (_dgvStatusHistory.Columns.Contains("PreviousStatusName")) _dgvStatusHistory.Columns["PreviousStatusName"].HeaderText = "Estado Ant.";
-                if (_dgvStatusHistory.Columns.Contains("NewStatusName")) _dgvStatusHistory.Columns["NewStatusName"].HeaderText = "Estado Nuevo";
-                if (_dgvStatusHistory.Columns.Contains("HourMeterSnapshot")) _dgvStatusHistory.Columns["HourMeterSnapshot"].HeaderText = "Horómetro (h)";
-                if (_dgvStatusHistory.Columns.Contains("ChangedByEmployeeName")) _dgvStatusHistory.Columns["ChangedByEmployeeName"].HeaderText = "Responsable";
-                if (_dgvStatusHistory.Columns.Contains("ChangedAt")) _dgvStatusHistory.Columns["ChangedAt"].HeaderText = "Fecha / Hora";
-                if (_dgvStatusHistory.Columns.Contains("ChangeReason")) _dgvStatusHistory.Columns["ChangeReason"].HeaderText = "Motivo de Transición";
+                GridViewStyler.HideColumns(
+                    _dgvStatusHistory,
+                    "UnitId", "UnitInternalCode", "SerialNumber", "PreviousStatusId", "NewStatusId", "ChangedByEmployeeId");
 
-                if (_dgvStatusHistory.Columns.Contains("UnitId")) _dgvStatusHistory.Columns["UnitId"].Visible = false;
-                if (_dgvStatusHistory.Columns.Contains("UnitInternalCode")) _dgvStatusHistory.Columns["UnitInternalCode"].Visible = false;
-                if (_dgvStatusHistory.Columns.Contains("SerialNumber")) _dgvStatusHistory.Columns["SerialNumber"].Visible = false;
-                if (_dgvStatusHistory.Columns.Contains("PreviousStatusId")) _dgvStatusHistory.Columns["PreviousStatusId"].Visible = false;
-                if (_dgvStatusHistory.Columns.Contains("NewStatusId")) _dgvStatusHistory.Columns["NewStatusId"].Visible = false;
-                if (_dgvStatusHistory.Columns.Contains("ChangedByEmployeeId")) _dgvStatusHistory.Columns["ChangedByEmployeeId"].Visible = false;
+                GridViewStyler.FormatColumn(_dgvStatusHistory, "StatusHistoryId", "ID", fillWeight: 38f);
+                GridViewStyler.FormatColumn(_dgvStatusHistory, "PreviousStatusName", "Anterior", fillWeight: 85f);
+                GridViewStyler.FormatColumn(_dgvStatusHistory, "NewStatusName", "Nuevo", fillWeight: 85f);
+                GridViewStyler.FormatColumn(_dgvStatusHistory, "HourMeterSnapshot", "Horóm. (h)", "N1", alignRight: true, fillWeight: 72f);
+                GridViewStyler.FormatColumn(_dgvStatusHistory, "ChangedByEmployeeName", "Responsable", fillWeight: 100f);
+                GridViewStyler.FormatColumn(_dgvStatusHistory, "ChangedAt", "Fecha", fillWeight: 90f);
+                GridViewStyler.FormatColumn(_dgvStatusHistory, "ChangeReason", "Motivo", fillWeight: 140f);
             }
             catch (Exception ex)
             {
-                ErrorHandler.HandleException(ex, "Carga de Historial de Estados de Unidad");
+                ErrorHandler.HandleException(ex, "Carga de Historial de Estados");
             }
         }
 
@@ -592,6 +601,8 @@ namespace MachineryRentalSystem.Forms.MasterEntities
             _numCurrentFuelLevelLiters.Value = 150m;
             _txtGpsTrackerId.Text = string.Empty;
             _chkIsActive.Checked = true;
+            UITheme.SetEditorMode(_modeBanner, _lblModeBanner, isNew: true);
+            UpdateMaintenanceBanner();
             _txtUnitInternalCode.Focus();
         }
 
@@ -601,21 +612,21 @@ namespace MachineryRentalSystem.Forms.MasterEntities
             {
                 if (!ValidationHelper.IsNotEmpty(_txtUnitInternalCode.Text))
                 {
-                    ErrorHandler.ShowWarning("El código interno de la unidad es obligatorio.", "Validación de Unidad");
+                    ErrorHandler.ShowWarning("Ingresa el código interno de la unidad.", "Campo Obligatorio");
                     _txtUnitInternalCode.Focus();
                     return;
                 }
 
                 if (!ValidationHelper.IsNotEmpty(_txtSerialNumber.Text))
                 {
-                    ErrorHandler.ShowWarning("El número de serie es obligatorio.", "Validación de Unidad");
+                    ErrorHandler.ShowWarning("Ingresa el número de serie del fabricante.", "Campo Obligatorio");
                     _txtSerialNumber.Focus();
                     return;
                 }
 
                 if (_cboModel.SelectedValue == null || !int.TryParse(_cboModel.SelectedValue.ToString(), out int modelId) || modelId <= 0)
                 {
-                    ErrorHandler.ShowWarning("Seleccione el modelo correspondiente.", "Validación de Unidad");
+                    ErrorHandler.ShowWarning("Selecciona el modelo de la unidad.", "Campo Obligatorio");
                     _cboModel.Focus();
                     return;
                 }
@@ -651,13 +662,13 @@ namespace MachineryRentalSystem.Forms.MasterEntities
                 };
 
                 int savedId = _machineryRepo.SaveMachineryUnit(unit);
-                ErrorHandler.ShowInfo($"La unidad '{unit.UnitInternalCode}' (Serie: {unit.SerialNumber}) ha sido guardada exitosamente con ID {savedId}.", "Unidad Guardada");
+                ErrorHandler.ShowInfo($"La unidad '{unit.UnitInternalCode}' (Serie: {unit.SerialNumber}) se guardó correctamente (ID #{savedId}).", "Unidad Guardada");
 
                 LoadData();
             }
             catch (Exception ex)
             {
-                ErrorHandler.HandleException(ex, "Guardar Unidad de Maquinaria");
+                ErrorHandler.HandleException(ex, "Guardar Unidad");
             }
         }
 
@@ -667,25 +678,24 @@ namespace MachineryRentalSystem.Forms.MasterEntities
             {
                 if (!int.TryParse(_txtUnitId.Text, out int unitId) || unitId <= 0)
                 {
-                    ErrorHandler.ShowWarning("Seleccione una unidad existente de la grilla para ajustar o dar de baja.", "Ajuste Técnico");
+                    ErrorHandler.ShowWarning("Selecciona una unidad existente de la lista para darla de baja técnica.", "Baja Técnica");
                     return;
                 }
 
                 if (!PermissionGuardService.IsAdmin() && !PermissionGuardService.IsSupervisor())
                 {
-                    ErrorHandler.ShowWarning("Sólo administradores y supervisores pueden autorizar bajas técnicas o ajustes tarifarios.", "Permiso Denegado");
+                    ErrorHandler.ShowWarning("Sólo Supervisores y Administradores pueden autorizar bajas técnicas.", "Permiso Restringido");
                     return;
                 }
 
-                // Cuadro de confirmación para Baja Técnica (Status 6 = Decommissioned / Fuera de Servicio)
                 bool confirm = ErrorHandler.ConfirmAction(
-                    $"¿Desea registrar la baja técnica justificada para la unidad '{_txtUnitInternalCode.Text}' (Serie: {_txtSerialNumber.Text}) mediante dbo.usp_MachineryRateOrDecommissionAdjust?",
-                    "Confirmación de Baja Técnica");
+                    $"¿Deseas registrar la baja técnica definitiva de la unidad '{_txtUnitInternalCode.Text}' (Serie: {_txtSerialNumber.Text})?\n\nLa unidad quedará fuera de servicio y no volverá a aparecer disponible para renta.",
+                    "Confirmar Baja Técnica");
 
                 if (!confirm) return;
 
                 int employeeId = SessionContext.CurrentEmployeeId > 0 ? SessionContext.CurrentEmployeeId : 1;
-                string reason = $"Baja técnica autorizada por {SessionContext.CurrentFullName} ({SessionContext.CurrentRoleName}) por fin de vida útil y horómetro acumulado ({_numCurrentHourMeter.Value} h).";
+                string reason = $"Baja técnica autorizada por {SessionContext.CurrentFullName} ({PermissionGuardService.GetRoleShortLabel()}) con horómetro acumulado de {_numCurrentHourMeter.Value:N1} h.";
 
                 _machineryRepo.AdjustRateOrDecommission(
                     employeeId,
@@ -697,12 +707,12 @@ namespace MachineryRentalSystem.Forms.MasterEntities
                     justificationReason: reason
                 );
 
-                ErrorHandler.ShowInfo("La unidad fue dada de baja técnica satisfactoriamente en la base de datos.", "Baja Técnica Exitosa");
+                ErrorHandler.ShowInfo("La unidad fue dada de baja técnica correctamente.", "Baja Técnica Completada");
                 LoadData();
             }
             catch (Exception ex)
             {
-                ErrorHandler.HandleException(ex, "Ajuste Tarifario o Baja Técnica");
+                ErrorHandler.HandleException(ex, "Baja Técnica");
             }
         }
     }

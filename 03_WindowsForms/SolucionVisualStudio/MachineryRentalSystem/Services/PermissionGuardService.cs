@@ -4,7 +4,7 @@ using System.Windows.Forms;
 namespace MachineryRentalSystem.Services
 {
     /// <summary>
-    /// Servicio de control de acceso basado en los 4 roles de SQL Server:
+    /// Servicio de control de acceso basado en los 4 perfiles de SQL Server:
     /// Role_Admin, Role_Supervisor, Role_Operator, Role_ReadOnly.
     /// </summary>
     public static class PermissionGuardService
@@ -46,10 +46,23 @@ namespace MachineryRentalSystem.Services
             var r = roleName ?? SessionContext.CurrentRoleName;
             return r switch
             {
-                "Role_Admin" => "Administrador General (Role_Admin)",
-                "Role_Supervisor" => "Supervisor de Sucursal (Role_Supervisor)",
-                "Role_Operator" => "Operador de Mostrador / Patio (Role_Operator)",
-                "Role_ReadOnly" => "Auditor de Sólo Lectura (Role_ReadOnly)",
+                "Role_Admin" => "Administrador General",
+                "Role_Supervisor" => "Supervisor de Sucursal",
+                "Role_Operator" => "Operador de Mostrador y Patio",
+                "Role_ReadOnly" => "Auditor (Sólo Lectura)",
+                _ => r
+            };
+        }
+
+        public static string GetRoleShortLabel(string? roleName = null)
+        {
+            var r = roleName ?? SessionContext.CurrentRoleName;
+            return r switch
+            {
+                "Role_Admin" => "Administrador",
+                "Role_Supervisor" => "Supervisor",
+                "Role_Operator" => "Operador",
+                "Role_ReadOnly" => "Sólo Lectura",
                 _ => r
             };
         }

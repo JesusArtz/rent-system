@@ -5,7 +5,7 @@ using Microsoft.Data.SqlClient;
 namespace MachineryRentalSystem.Utils.Helpers
 {
     /// <summary>
-    /// Manejador centralizado de errores SQL (THROW 50001..50090, violaciones CK_/UQ_/FK_) y excepciones de aplicación.
+    /// Manejador centralizado de errores con mensajes claros y accionables para el personal operativo.
     /// </summary>
     public static class ErrorHandler
     {
@@ -13,14 +13,14 @@ namespace MachineryRentalSystem.Utils.Helpers
         {
             if (ex is SqlException sqlEx)
             {
-                string title = $"Regla de Negocio SQL Server (Código {sqlEx.Number}) — {operationContext}";
+                string title = $"No se pudo completar — {operationContext}";
                 string message = sqlEx.Number switch
                 {
-                    >= 50000 => $"Validación de Regla de Negocio en Base de Datos:\n\n{sqlEx.Message}",
-                    2601 or 2627 => $"Violación de Unicidad (UQ_):\nEl código, RFC, serie, correo o folio ya existe en el sistema.\nDetalle: {sqlEx.Message}",
-                    547 => $"Violación de Integridad o Restricción (CK_ / FK_):\nEl registro viola una regla de dominio métrico o tiene movimientos dependientes.\nDetalle: {sqlEx.Message}",
-                    229 or 230 => $"Acceso Denegado por Seguridad SQL Server (GRANT / DENY):\nSu rol actual no cuenta con privilegios para ejecutar esta operación.\nDetalle: {sqlEx.Message}",
-                    _ => $"Error en el Motor SQL Server ({sqlEx.Number}):\n{sqlEx.Message}"
+                    >= 50000 => $"No es posible continuar por una regla operativa:\n\n{sqlEx.Message}",
+                    2601 or 2627 => $"Ya existe un registro con el mismo código, RFC, serie, correo o folio.\nVerifica que no esté duplicado.\n\nDetalle técnico: {sqlEx.Message}",
+                    547 => $"Este registro está vinculado a otros movimientos activos o no cumple una validación de datos.\n\nDetalle técnico: {sqlEx.Message}",
+                    229 or 230 => $"Tu perfil actual no cuenta con permisos para realizar esta acción.\nSolicita apoyo a un Supervisor o Administrador.",
+                    _ => $"Ocurrió un problema de conexión o consulta con la base de datos.\n\nDetalle técnico ({sqlEx.Number}): {sqlEx.Message}"
                 };
 
                 MessageBox.Show(message, title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -28,8 +28,8 @@ namespace MachineryRentalSystem.Utils.Helpers
             }
 
             MessageBox.Show(
-                $"Se produjo un error durante '{operationContext}':\n\n{ex.Message}",
-                "Aviso del Sistema — MachineryRentalDB",
+                $"No se pudo completar '{operationContext}':\n\n{ex.Message}",
+                "Aviso del Sistema",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Error);
         }
@@ -39,12 +39,12 @@ namespace MachineryRentalSystem.Utils.Helpers
             MessageBox.Show(message, title, MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 
-        public static void ShowWarning(string message, string title = "Validación de Datos")
+        public static void ShowWarning(string message, string title = "Revisa la Información")
         {
             MessageBox.Show(message, title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
 
-        public static bool ConfirmAction(string question, string title = "Confirmar Operación")
+        public static bool ConfirmAction(string question, string title = "Confirmar Acción")
         {
             return MessageBox.Show(question, title, MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
         }

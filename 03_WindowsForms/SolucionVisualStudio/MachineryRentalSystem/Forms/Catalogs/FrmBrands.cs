@@ -10,30 +10,31 @@ using MachineryRentalSystem.Utils.Helpers;
 namespace MachineryRentalSystem.Forms.Catalogs
 {
     /// <summary>
-    /// Formulario de administración y consulta de Marcas y Fabricantes de Maquinaria (dbo.Brands).
+    /// Formulario de administración y consulta de Marcas y Fabricantes de Maquinaria.
     /// </summary>
     public sealed class FrmBrands : Form
     {
         private readonly CatalogRepository _catalogRepo;
+        private readonly ToolTip _toolTip = new();
 
-        // Búsqueda y Grilla
         private TextBox _txtSearch = null!;
         private CheckBox _chkOnlyActive = null!;
         private Button _btnSearch = null!;
+        private Button _btnExportCsv = null!;
         private DataGridView _dgvBrands = null!;
+        private Label _lblCount = null!;
 
-        // Campos de Edición
+        private Panel _modeBanner = null!;
+        private Label _lblModeBanner = null!;
         private TextBox _txtBrandId = null!;
         private TextBox _txtBrandName = null!;
         private TextBox _txtCountryOfOrigin = null!;
         private TextBox _txtSupportWebsite = null!;
         private CheckBox _chkIsActive = null!;
 
-        // Botonera de Acciones
         private Button _btnNew = null!;
         private Button _btnSave = null!;
         private Button _btnDelete = null!;
-        private Button _btnExportCsv = null!;
 
         public FrmBrands(CatalogRepository? catalogRepo = null)
         {
@@ -45,55 +46,34 @@ namespace MachineryRentalSystem.Forms.Catalogs
 
         private void InitializeComponent()
         {
-            Text = "Catálogo de Marcas y Fabricantes — MachineryRentalDB";
-            Size = new Size(1000, 650);
-            MinimumSize = new Size(850, 550);
-            StartPosition = FormStartPosition.CenterParent;
-            Font = new Font("Segoe UI", 9.25f, FontStyle.Regular);
-            BackColor = GridViewStyler.CorporateSurfaceLight;
+            UITheme.ConfigureModuleForm(
+                this,
+                "Catálogo de Marcas y Fabricantes",
+                new Size(1060, 680),
+                new Size(880, 560));
 
-            // Encabezado
-            var headerPanel = new Panel
-            {
-                Dock = DockStyle.Top,
-                Height = 60,
-                BackColor = GridViewStyler.CorporateDarkNavy,
-                Padding = new Padding(20, 10, 20, 10)
-            };
+            var headerPanel = UITheme.CreateModuleHeader(
+                "Marcas y Fabricantes de Maquinaria",
+                "Administra los fabricantes de equipo pesado y ligero, su país de origen y sitio de soporte técnico.",
+                badgeText: "Catálogo Base");
 
-            var lblTitle = new Label
-            {
-                Text = "Catálogo de Marcas y Fabricantes de Maquinaria",
-                ForeColor = Color.White,
-                Font = new Font("Segoe UI", 13.5f, FontStyle.Bold),
-                AutoSize = true,
-                Location = new Point(16, 8)
-            };
+            var readOnlyBanner = UITheme.CreateReadOnlyNoticeBanner();
 
-            var lblSubtitle = new Label
-            {
-                Text = "Fabricantes internacionales de equipo pesado y ligero, país de origen y portales de soporte técnico",
-                ForeColor = Color.FromArgb(200, 215, 235),
-                Font = new Font("Segoe UI", 8.75f, FontStyle.Regular),
-                AutoSize = true,
-                Location = new Point(18, 33)
-            };
-
-            headerPanel.Controls.Add(lblTitle);
-            headerPanel.Controls.Add(lblSubtitle);
-
-            // Split Container
-            var splitContainer = new SplitContainer
+            var bodyWrap = new Panel
             {
                 Dock = DockStyle.Fill,
-                Orientation = Orientation.Vertical,
-                SplitterDistance = 600,
-                FixedPanel = FixedPanel.Panel2,
-                Padding = new Padding(12)
+                Padding = new Padding(16, 12, 16, 14),
+                BackColor = UITheme.CanvasBg
             };
 
-            // PANEL IZQUIERDO: Grilla y Búsqueda
-            var leftPanel = new Panel { Dock = DockStyle.Fill };
+            var splitContainer = UITheme.CreateSplitContainer(
+                Orientation.Vertical,
+                initialDistance: 740,
+                fixedPanel: FixedPanel.Panel2,
+                fixedPanel2Size: 400);
+
+            // IZQUIERDA: Listado
+            var listCard = UITheme.CreateCard("Listado de Marcas", out var leftBody, bodyPadding: new Padding(12, 8, 12, 0));
 
             var searchPanel = new FlowLayoutPanel
             {
@@ -104,147 +84,118 @@ namespace MachineryRentalSystem.Forms.Catalogs
                 Padding = new Padding(0, 4, 0, 4)
             };
 
-            var lblSearch = new Label
-            {
-                Text = "Buscar Marca/País:",
-                AutoSize = true,
-                Anchor = AnchorStyles.Left,
-                Margin = new Padding(2, 6, 4, 0),
-                Font = new Font("Segoe UI", 9.25f, FontStyle.Bold)
-            };
-
-            _txtSearch = new TextBox
-            {
-                Width = 220,
-                Anchor = AnchorStyles.Left,
-                Margin = new Padding(4, 3, 8, 3)
-            };
-            _txtSearch.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) LoadData(); };
+            _txtSearch = UITheme.CreateSearchBox("Buscar por marca o país...", 230);
+            _txtSearch.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) LoadData(); };
 
             _chkOnlyActive = new CheckBox
             {
-                Text = "Sólo Activas",
+                Text = "Sólo activas",
                 AutoSize = true,
                 Checked = false,
-                Anchor = AnchorStyles.Left,
-                Margin = new Padding(4, 5, 8, 3)
+                Font = UITheme.FontBody,
+                ForeColor = UITheme.TextPrimary,
+                Margin = new Padding(4, 7, 10, 0)
             };
-            _chkOnlyActive.CheckedChanged += (s, e) => LoadData();
+            _chkOnlyActive.CheckedChanged += (_, _) => LoadData();
 
-            _btnSearch = GridViewStyler.CreateActionButton("Filtrar", GridViewStyler.CorporatePrimaryBlue, 90, 30);
-            _btnSearch.Click += (s, e) => LoadData();
+            _btnSearch = UITheme.CreatePrimaryButton("Buscar", 86, 30);
+            _btnSearch.Margin = new Padding(2, 2, 6, 0);
+            _btnSearch.Click += (_, _) => LoadData();
 
-            searchPanel.Controls.Add(lblSearch);
-            searchPanel.Controls.Add(_txtSearch);
-            searchPanel.Controls.Add(_chkOnlyActive);
-            searchPanel.Controls.Add(_btnSearch);
+            _btnExportCsv = UITheme.CreateSecondaryButton("Exportar CSV", 112, 30, _toolTip, "Exportar tabla actual a archivo CSV");
+            _btnExportCsv.Margin = new Padding(2, 2, 0, 0);
+            _btnExportCsv.Click += (_, _) => GridViewStyler.ExportDataGridViewToCsv(_dgvBrands, "Marcas_Fabricantes.csv");
+
+            searchPanel.Controls.AddRange(new Control[] { _txtSearch, _chkOnlyActive, _btnSearch, _btnExportCsv });
 
             _dgvBrands = new DataGridView { Dock = DockStyle.Fill };
             GridViewStyler.ApplyCorporateStyle(_dgvBrands, readOnly: true);
             _dgvBrands.SelectionChanged += DgvBrands_SelectionChanged;
 
-            leftPanel.Controls.Add(_dgvBrands);
-            leftPanel.Controls.Add(searchPanel);
-            splitContainer.Panel1.Controls.Add(leftPanel);
+            var footer = UITheme.CreateGridFooter(out _lblCount);
 
-            // PANEL DERECHO: Detalle
-            var rightPanel = new Panel
-            {
-                Dock = DockStyle.Fill,
-                AutoScroll = true,
-                Padding = new Padding(8, 0, 0, 0)
-            };
+            leftBody.Controls.Add(_dgvBrands);
+            leftBody.Controls.Add(footer);
+            leftBody.Controls.Add(searchPanel);
+            splitContainer.Panel1.Controls.Add(listCard);
 
-            var grpDetail = new GroupBox
-            {
-                Text = "Detalle del Fabricante",
-                Dock = DockStyle.Top,
-                Height = 320,
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-                Padding = new Padding(12)
-            };
+            // DERECHA: Ficha de edición
+            var editorCard = UITheme.CreateCard(
+                "Ficha del Fabricante",
+                out var rightBody,
+                subtitle: "Selecciona una marca de la lista para editarla o haz clic en 'Nueva' para registrar otra.",
+                accentColor: UITheme.Primary,
+                bodyPadding: new Padding(14, 12, 14, 14));
+
+            var rightScroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = UITheme.CardBg };
+
+            _modeBanner = UITheme.CreateEditorModeBanner(out _lblModeBanner);
 
             var layoutEditor = new TableLayoutPanel
             {
-                Dock = DockStyle.Fill,
+                Dock = DockStyle.Top,
+                Height = 205,
                 ColumnCount = 2,
                 RowCount = 5,
-                Padding = new Padding(6)
+                Padding = new Padding(0, 10, 0, 6)
             };
-            layoutEditor.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 35f));
-            layoutEditor.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 65f));
+            layoutEditor.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 118f));
+            layoutEditor.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            for (int r = 0; r < 5; r++)
+                layoutEditor.RowStyles.Add(new RowStyle(SizeType.Absolute, 36f));
 
-            var lblId = new Label { Text = "ID Marca:", AutoSize = true, Anchor = AnchorStyles.Left, Font = new Font("Segoe UI", 9f) };
-            _txtBrandId = new TextBox { ReadOnly = true, BackColor = Color.FromArgb(235, 238, 242), Dock = DockStyle.Fill };
-
-            var lblName = new Label { Text = "Marca *:", AutoSize = true, Anchor = AnchorStyles.Left, Font = new Font("Segoe UI", 9f) };
-            _txtBrandName = new TextBox { MaxLength = 80, Dock = DockStyle.Fill };
-
-            var lblCountry = new Label { Text = "País Origen *:", AutoSize = true, Anchor = AnchorStyles.Left, Font = new Font("Segoe UI", 9f) };
-            _txtCountryOfOrigin = new TextBox { MaxLength = 60, Dock = DockStyle.Fill };
-
-            var lblWeb = new Label { Text = "Portal Web:", AutoSize = true, Anchor = AnchorStyles.Left, Font = new Font("Segoe UI", 9f) };
-            _txtSupportWebsite = new TextBox { MaxLength = 150, Dock = DockStyle.Fill };
-
+            _txtBrandId = new TextBox { ReadOnly = true, BackColor = UITheme.ReadOnlyBg, Dock = DockStyle.Fill, PlaceholderText = "Automático" };
+            _txtBrandName = new TextBox { MaxLength = 80, Dock = DockStyle.Fill, PlaceholderText = "Ej. Caterpillar, Komatsu, Bobcat" };
+            _txtCountryOfOrigin = new TextBox { MaxLength = 60, Dock = DockStyle.Fill, PlaceholderText = "Ej. Estados Unidos, Japón" };
+            _txtSupportWebsite = new TextBox { MaxLength = 150, Dock = DockStyle.Fill, PlaceholderText = "https://www.fabricante.com (opcional)" };
             _chkIsActive = new CheckBox
             {
-                Text = "Marca Activa en Catálogo",
+                Text = "Marca activa en el catálogo",
                 AutoSize = true,
                 Checked = true,
-                Dock = DockStyle.Fill,
-                Font = new Font("Segoe UI", 8.75f)
+                Anchor = AnchorStyles.Left,
+                Font = UITheme.FontBody,
+                ForeColor = UITheme.TextPrimary
             };
 
-            layoutEditor.Controls.Add(lblId, 0, 0);
+            layoutEditor.Controls.Add(UITheme.CreateFieldLabel("ID:"), 0, 0);
             layoutEditor.Controls.Add(_txtBrandId, 1, 0);
-            layoutEditor.Controls.Add(lblName, 0, 1);
+            layoutEditor.Controls.Add(UITheme.CreateFieldLabel("Nombre", required: true), 0, 1);
             layoutEditor.Controls.Add(_txtBrandName, 1, 1);
-            layoutEditor.Controls.Add(lblCountry, 0, 2);
+            layoutEditor.Controls.Add(UITheme.CreateFieldLabel("País de origen", required: true), 0, 2);
             layoutEditor.Controls.Add(_txtCountryOfOrigin, 1, 2);
-            layoutEditor.Controls.Add(lblWeb, 0, 3);
+            layoutEditor.Controls.Add(UITheme.CreateFieldLabel("Portal web:"), 0, 3);
             layoutEditor.Controls.Add(_txtSupportWebsite, 1, 3);
             layoutEditor.Controls.Add(_chkIsActive, 1, 4);
 
-            grpDetail.Controls.Add(layoutEditor);
+            _btnNew = UITheme.CreateSecondaryButton("+ Nueva Marca", 140, 36, _toolTip, "Limpiar el formulario para capturar una marca nueva");
+            _btnNew.Click += (_, _) => ClearEditor();
 
-            // Botonera
-            var actionPanel = new FlowLayoutPanel
-            {
-                Dock = DockStyle.Top,
-                Height = 130,
-                FlowDirection = FlowDirection.TopDown,
-                WrapContents = false,
-                Padding = new Padding(0, 10, 0, 0)
-            };
-
-            _btnNew = GridViewStyler.CreateActionButton("Nuevo", GridViewStyler.CorporatePrimaryBlue, 330, 32);
-            _btnNew.Click += (s, e) => ClearEditor();
-
-            _btnSave = GridViewStyler.CreateActionButton("Guardar Marca", GridViewStyler.CorporateSuccessGreen, 330, 34);
+            _btnSave = UITheme.CreateSuccessButton("Guardar Cambios", 140, 36, _toolTip, "Guardar marca nueva o cambios en la marca seleccionada");
             _btnSave.Click += BtnSave_Click;
 
-            _btnDelete = GridViewStyler.CreateActionButton("Eliminar Marca", GridViewStyler.CorporateDangerRed, 330, 32);
+            _btnDelete = UITheme.CreateDangerButton("Eliminar Marca", 140, 36, _toolTip, "Eliminar definitivamente (sólo Administrador)");
             _btnDelete.Click += BtnDelete_Click;
 
-            _btnExportCsv = GridViewStyler.CreateActionButton("Exportar CSV", GridViewStyler.CorporateDarkNavy, 330, 32);
-            _btnExportCsv.Click += (s, e) => GridViewStyler.ExportDataGridViewToCsv(_dgvBrands, "Marcas_Fabricantes.csv");
+            var actions = UITheme.CreateActionGrid(2, _btnNew, _btnSave, _btnDelete);
 
-            actionPanel.Controls.Add(_btnNew);
-            actionPanel.Controls.Add(_btnSave);
-            actionPanel.Controls.Add(_btnDelete);
-            actionPanel.Controls.Add(_btnExportCsv);
+            rightScroll.Controls.Add(actions);
+            rightScroll.Controls.Add(layoutEditor);
+            rightScroll.Controls.Add(_modeBanner);
+            rightBody.Controls.Add(rightScroll);
 
-            rightPanel.Controls.Add(actionPanel);
-            rightPanel.Controls.Add(grpDetail);
-            splitContainer.Panel2.Controls.Add(rightPanel);
+            splitContainer.Panel2.Controls.Add(editorCard);
+            bodyWrap.Controls.Add(splitContainer);
 
-            Controls.Add(splitContainer);
+            Controls.Add(bodyWrap);
+            if (readOnlyBanner != null) Controls.Add(readOnlyBanner);
             Controls.Add(headerPanel);
         }
 
         private void ApplyPermissions()
         {
             PermissionGuardService.ApplyCrudPermissions(_btnSave, _btnDelete);
+            _btnNew.Enabled = _btnSave.Enabled;
         }
 
         private void LoadData()
@@ -255,12 +206,14 @@ namespace MachineryRentalSystem.Forms.Catalogs
                 var table = _catalogRepo.GetBrands(_chkOnlyActive.Checked, _txtSearch.Text);
                 _dgvBrands.DataSource = table;
 
-                if (_dgvBrands.Columns.Contains("BrandId")) _dgvBrands.Columns["BrandId"].HeaderText = "ID";
-                if (_dgvBrands.Columns.Contains("BrandName")) _dgvBrands.Columns["BrandName"].HeaderText = "Nombre de Marca";
-                if (_dgvBrands.Columns.Contains("CountryOfOrigin")) _dgvBrands.Columns["CountryOfOrigin"].HeaderText = "País de Origen";
-                if (_dgvBrands.Columns.Contains("SupportWebsite")) _dgvBrands.Columns["SupportWebsite"].HeaderText = "Sitio Web";
-                if (_dgvBrands.Columns.Contains("IsActive")) _dgvBrands.Columns["IsActive"].HeaderText = "Activa";
-                if (_dgvBrands.Columns.Contains("CreatedAt")) _dgvBrands.Columns["CreatedAt"].HeaderText = "Fecha Registro";
+                GridViewStyler.FormatColumn(_dgvBrands, "BrandId", "ID", fillWeight: 40f);
+                GridViewStyler.FormatColumn(_dgvBrands, "BrandName", "Marca / Fabricante", fillWeight: 130f);
+                GridViewStyler.FormatColumn(_dgvBrands, "CountryOfOrigin", "País de Origen", fillWeight: 105f);
+                GridViewStyler.FormatColumn(_dgvBrands, "SupportWebsite", "Portal Web", fillWeight: 140f);
+                GridViewStyler.FormatColumn(_dgvBrands, "IsActive", "Activa", fillWeight: 55f);
+                GridViewStyler.FormatColumn(_dgvBrands, "CreatedAt", "Registro", fillWeight: 80f);
+
+                UITheme.UpdateGridCount(_lblCount, table.Rows.Count, "marca", "marcas");
 
                 if (table.Rows.Count > 0)
                 {
@@ -284,17 +237,19 @@ namespace MachineryRentalSystem.Forms.Catalogs
 
         private void DgvBrands_SelectionChanged(object? sender, EventArgs e)
         {
-            if (_dgvBrands.CurrentRow == null || _dgvBrands.CurrentRow.DataBoundItem == null)
-                return;
-
-            if (_dgvBrands.CurrentRow.DataBoundItem is DataRowView rowView)
+            if (_dgvBrands.CurrentRow?.DataBoundItem is DataRowView rowView)
             {
                 var row = rowView.Row;
-                _txtBrandId.Text = row["BrandId"].ToString();
-                _txtBrandName.Text = row["BrandName"].ToString();
+                string id = row["BrandId"].ToString() ?? string.Empty;
+                string name = row["BrandName"].ToString() ?? string.Empty;
+
+                _txtBrandId.Text = id;
+                _txtBrandName.Text = name;
                 _txtCountryOfOrigin.Text = row["CountryOfOrigin"].ToString();
                 _txtSupportWebsite.Text = row["SupportWebsite"] != DBNull.Value ? row["SupportWebsite"].ToString() : string.Empty;
                 _chkIsActive.Checked = row["IsActive"] != DBNull.Value && Convert.ToBoolean(row["IsActive"]);
+
+                UITheme.SetEditorMode(_modeBanner, _lblModeBanner, isNew: false, $"{name} (#{id})");
             }
         }
 
@@ -305,6 +260,7 @@ namespace MachineryRentalSystem.Forms.Catalogs
             _txtCountryOfOrigin.Text = string.Empty;
             _txtSupportWebsite.Text = string.Empty;
             _chkIsActive.Checked = true;
+            UITheme.SetEditorMode(_modeBanner, _lblModeBanner, isNew: true);
             _txtBrandName.Focus();
         }
 
@@ -314,14 +270,14 @@ namespace MachineryRentalSystem.Forms.Catalogs
             {
                 if (!ValidationHelper.IsNotEmpty(_txtBrandName.Text))
                 {
-                    ErrorHandler.ShowWarning("El nombre de la marca es obligatorio.", "Validación de Marca");
+                    ErrorHandler.ShowWarning("Ingresa el nombre de la marca.", "Campo Obligatorio");
                     _txtBrandName.Focus();
                     return;
                 }
 
                 if (!ValidationHelper.IsNotEmpty(_txtCountryOfOrigin.Text))
                 {
-                    ErrorHandler.ShowWarning("El país de origen del fabricante es obligatorio.", "Validación de Marca");
+                    ErrorHandler.ShowWarning("Ingresa el país de origen del fabricante.", "Campo Obligatorio");
                     _txtCountryOfOrigin.Focus();
                     return;
                 }
@@ -338,13 +294,13 @@ namespace MachineryRentalSystem.Forms.Catalogs
                 };
 
                 int savedId = _catalogRepo.SaveBrand(model);
-                ErrorHandler.ShowInfo($"La marca '{model.BrandName}' ({model.CountryOfOrigin}) ha sido guardada con ID {savedId}.", "Marca Guardada");
+                ErrorHandler.ShowInfo($"La marca '{model.BrandName}' ({model.CountryOfOrigin}) se guardó correctamente (ID #{savedId}).", "Marca Guardada");
 
                 LoadData();
             }
             catch (Exception ex)
             {
-                ErrorHandler.HandleException(ex, "Guardar Marca o Fabricante");
+                ErrorHandler.HandleException(ex, "Guardar Marca");
             }
         }
 
@@ -354,32 +310,32 @@ namespace MachineryRentalSystem.Forms.Catalogs
             {
                 if (!int.TryParse(_txtBrandId.Text, out int brandId) || brandId <= 0)
                 {
-                    ErrorHandler.ShowWarning("Seleccione una marca existente para eliminar.", "Eliminar Marca");
+                    ErrorHandler.ShowWarning("Selecciona una marca existente de la lista para eliminarla.", "Eliminar Marca");
                     return;
                 }
 
                 if (!PermissionGuardService.CanDeleteCatalogRecords())
                 {
-                    ErrorHandler.ShowWarning("Sólo los administradores generales pueden eliminar físicamente marcas.", "Permiso Denegado");
+                    ErrorHandler.ShowWarning("Sólo los Administradores pueden eliminar registros del catálogo.", "Permiso Restringido");
                     return;
                 }
 
                 bool confirm = ErrorHandler.ConfirmAction(
-                    $"¿Está seguro de eliminar definitivamente la marca '{_txtBrandName.Text}'?\n\nSi existen modelos de maquinaria registrados con esta marca, SQL Server impedirá el borrado por FK.",
-                    "Confirmación de Eliminación");
+                    $"¿Deseas eliminar definitivamente la marca '{_txtBrandName.Text}'?\n\nNota: Si existen modelos asociados a esta marca, el sistema impedirá el borrado para proteger la integridad del inventario.",
+                    "Confirmar Eliminación");
 
                 if (!confirm) return;
 
                 int affected = _catalogRepo.DeleteBrand(brandId);
                 if (affected > 0)
                 {
-                    ErrorHandler.ShowInfo("La marca fue eliminada correctamente del catálogo.", "Eliminación Exitosa");
+                    ErrorHandler.ShowInfo("La marca fue eliminada correctamente.", "Eliminación Exitosa");
                     LoadData();
                 }
             }
             catch (Exception ex)
             {
-                ErrorHandler.HandleException(ex, "Eliminación de Marca");
+                ErrorHandler.HandleException(ex, "Eliminar Marca");
             }
         }
     }

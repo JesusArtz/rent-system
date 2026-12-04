@@ -1,7 +1,6 @@
 using System;
 using System.Data;
 using System.Drawing;
-using System.Globalization;
 using System.Windows.Forms;
 using MachineryRentalSystem.Data.Repositories;
 using MachineryRentalSystem.Models;
@@ -11,26 +10,24 @@ using MachineryRentalSystem.Utils.Helpers;
 namespace MachineryRentalSystem.Forms.Operations
 {
     /// <summary>
-    /// Formulario operativo transaccional para la inspección técnica de devolución de maquinaria,
-    /// peritaje de daños físicos, cálculo de recargos (horómetro, combustible, mora) y envío opcional a taller.
-    /// Consume usp_ReturnInspectionProcess, vw_ReturnInspectionsWithDamages y ufn_CalculateContractTotalSurcharges.
+    /// Inspección técnica de devolución de maquinaria en patio, cálculo en vivo de recargos
+    /// (horómetro, combustible, mora y daños), liquidación de garantía y envío a taller.
     /// </summary>
     public sealed class FrmReturnInspectionProcess : Form
     {
-        private static readonly CultureInfo EsMxCulture = new("es-MX");
-
         private readonly RentalContractRepository _contractRepo;
         private readonly ReturnInspectionRepository _returnRepo;
         private readonly CatalogRepository _catalogRepo;
         private readonly EmployeeRepository _employeeRepo;
         private readonly ReturnInspectionService _inspectionService;
+        private readonly ToolTip _toolTip = new();
 
-        // Selectores de Contrato y Unidad
         private ComboBox _cboContract = null!;
         private ComboBox _cboUnit = null!;
         private DataGridView _dgvUnreturnedUnits = null!;
+        private Panel _unitReferenceBanner = null!;
+        private Label _lblUnitReference = null!;
 
-        // Campos de Inspección
         private TextBox _txtInspectionFolio = null!;
         private ComboBox _cboInspector = null!;
         private ComboBox _cboSeverityLevel = null!;
@@ -42,7 +39,7 @@ namespace MachineryRentalSystem.Forms.Operations
         private TextBox _txtInspectorComments = null!;
         private CheckBox _chkSendToMaintenance = null!;
 
-        // Panel de Previsualización de Recargos en Vivo
+        // Previsualización en vivo
         private Label _lblHoursUsed = null!;
         private Label _lblExcessHours = null!;
         private Label _lblExcessHoursCharge = null!;
@@ -55,16 +52,15 @@ namespace MachineryRentalSystem.Forms.Operations
         private Label _lblDepositRefund = null!;
         private Label _lblContractTotalSurcharges = null!;
 
-        // Botonera de Acciones
         private Button _btnProcessInspection = null!;
         private Button _btnRefresh = null!;
         private Button _btnExportCsv = null!;
 
-        // Historial de Inspecciones
         private DataGridView _dgvInspectionsHistory = null!;
         private TextBox _txtSearchHistory = null!;
+        private Label _lblHistoryCount = null!;
 
-        // Datos en memoria de la unidad seleccionada
+        // Baseline de la unidad seleccionada
         private decimal _currentStartHourMeter;
         private decimal _currentDispatchedFuel;
         private int _currentRentalDays = 1;
@@ -97,286 +93,289 @@ namespace MachineryRentalSystem.Forms.Operations
 
         private void InitializeComponent()
         {
-            Text = "Inspección de Devolución y Cálculo de Recargos (Maestro-Detalle) — MachineryRentalDB";
-            Size = new Size(1300, 850);
-            MinimumSize = new Size(1100, 750);
-            StartPosition = FormStartPosition.CenterParent;
-            Font = new Font("Segoe UI", 9.25f, FontStyle.Regular);
-            BackColor = GridViewStyler.CorporateSurfaceLight;
+            UITheme.ConfigureModuleForm(
+                this,
+                "Inspección de Devolución y Recargos",
+                new Size(1360, 870),
+                new Size(1120, 740));
 
-            // 1. Encabezado Corporativo
-            var headerPanel = new Panel
-            {
-                Dock = DockStyle.Top,
-                Height = 65,
-                BackColor = GridViewStyler.CorporateDarkNavy,
-                Padding = new Padding(20, 10, 20, 10)
-            };
+            var headerPanel = UITheme.CreateModuleHeader(
+                "Inspección de Devolución de Maquinaria",
+                "Compara lecturas de salida vs retorno, calcula recargos automáticamente, liquida garantía y deriva a taller si hay daño.",
+                badgeText: "Recepción en Patio");
 
-            var lblTitle = new Label
-            {
-                Text = "Inspección de Devolución de Maquinaria y Recargos Operativos",
-                ForeColor = Color.White,
-                Font = new Font("Segoe UI", 13.5f, FontStyle.Bold),
-                AutoSize = true,
-                Location = new Point(16, 8)
-            };
+            var readOnlyBanner = UITheme.CreateReadOnlyNoticeBanner();
 
-            var lblSubtitle = new Label
-            {
-                Text = "Peritaje de daños en patio, lectura de horómetro/combustible, liquidación de depósito y derivación a mantenimiento",
-                ForeColor = Color.FromArgb(200, 215, 235),
-                Font = new Font("Segoe UI", 8.75f, FontStyle.Regular),
-                AutoSize = true,
-                Location = new Point(18, 35)
-            };
-
-            headerPanel.Controls.Add(lblTitle);
-            headerPanel.Controls.Add(lblSubtitle);
-
-            // 2. Contenedor Principal Dividido
-            var splitMain = new SplitContainer
+            var bodyWrap = new Panel
             {
                 Dock = DockStyle.Fill,
-                Orientation = Orientation.Horizontal,
-                SplitterDistance = 470,
-                Padding = new Padding(10)
+                Padding = new Padding(16, 10, 16, 14),
+                BackColor = UITheme.CanvasBg
             };
 
-            // SECCIÓN SUPERIOR: Panel Izquierdo (Entradas y Contrato) / Panel Derecho (Unidades Pendientes y Previsualización)
-            var topPanel = new TableLayoutPanel
+            var splitMain = UITheme.CreateSplitContainer(
+                Orientation.Horizontal,
+                initialDistance: 480,
+                panel1Ratio: 0.62);
+
+            // SUPERIOR: 2 tarjetas
+            var topGrid = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
                 ColumnCount = 2,
                 RowCount = 1,
-                Padding = new Padding(0)
+                BackColor = UITheme.CanvasBg
             };
-            topPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
-            topPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+            topGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+            topGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+            topGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
-            // Columna 1 Superior: Datos de Inspección y Lecturas Técnicas
-            var grpInspectionForm = new GroupBox
-            {
-                Text = "Datos del Peritaje y Lecturas Físicas de Recepción",
-                Dock = DockStyle.Fill,
-                Font = new Font("Segoe UI", 9.25f, FontStyle.Bold),
-                Padding = new Padding(12)
-            };
+            // CARD 1: Formulario de inspección
+            var formCard = UITheme.CreateCard(
+                "1. Lecturas Físicas y Peritaje",
+                out var formBody,
+                subtitle: "Captura las mediciones reales del equipo al recibirlo en patio.",
+                accentColor: UITheme.Primary,
+                bodyPadding: new Padding(12, 8, 12, 10));
+            formCard.Margin = new Padding(0, 0, 6, 0);
+
+            var formScroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = UITheme.CardBg };
 
             var tlpInputs = new TableLayoutPanel
             {
-                Dock = DockStyle.Fill,
+                Dock = DockStyle.Top,
+                Height = 406,
                 ColumnCount = 2,
-                RowCount = 9,
-                Font = new Font("Segoe UI", 9f, FontStyle.Regular)
+                RowCount = 8,
+                Padding = new Padding(0, 2, 4, 2)
             };
-            tlpInputs.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 150f));
-            tlpInputs.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            tlpInputs.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+            tlpInputs.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+            tlpInputs.RowStyles.Add(new RowStyle(SizeType.Absolute, 52f)); // Folio | Contrato
+            tlpInputs.RowStyles.Add(new RowStyle(SizeType.Absolute, 52f)); // Unidad | Inspector
+            tlpInputs.RowStyles.Add(new RowStyle(SizeType.Absolute, 36f)); // Banner referencia salida
+            tlpInputs.RowStyles.Add(new RowStyle(SizeType.Absolute, 52f)); // Horómetro | Diésel
+            tlpInputs.RowStyles.Add(new RowStyle(SizeType.Absolute, 52f)); // Odómetro | Severidad
+            tlpInputs.RowStyles.Add(new RowStyle(SizeType.Absolute, 52f)); // Reparación ($) | Check Taller
+            tlpInputs.RowStyles.Add(new RowStyle(SizeType.Absolute, 52f)); // Descripción daños
+            tlpInputs.RowStyles.Add(new RowStyle(SizeType.Absolute, 52f)); // Comentarios inspector
 
-            for (int r = 0; r < 9; r++)
-                tlpInputs.RowStyles.Add(new RowStyle(SizeType.Absolute, 34f));
-
-            // Fila 0: Folio Inspección
-            tlpInputs.Controls.Add(new Label { Text = "Folio Inspección:", Anchor = AnchorStyles.Left, AutoSize = true }, 0, 0);
-            _txtInspectionFolio = new TextBox { Dock = DockStyle.Fill, Font = new Font("Segoe UI", 9f, FontStyle.Bold), MaxLength = 25 };
-            tlpInputs.Controls.Add(_txtInspectionFolio, 1, 0);
-
-            // Fila 1: Contrato de Renta Activo
-            tlpInputs.Controls.Add(new Label { Text = "Contrato de Renta:", Anchor = AnchorStyles.Left, AutoSize = true }, 0, 1);
-            _cboContract = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
+            _txtInspectionFolio = new TextBox { Font = UITheme.FontBodyBold, MaxLength = 25 };
+            _cboContract = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
             _cboContract.SelectedIndexChanged += OnContractChanged;
-            tlpInputs.Controls.Add(_cboContract, 1, 1);
 
-            // Fila 2: Unidad a Devolver
-            tlpInputs.Controls.Add(new Label { Text = "Unidad por Devolver:", Anchor = AnchorStyles.Left, AutoSize = true }, 0, 2);
-            _cboUnit = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
+            _cboUnit = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
             _cboUnit.SelectedIndexChanged += OnUnitSelectionChanged;
-            tlpInputs.Controls.Add(_cboUnit, 1, 2);
 
-            // Fila 3: Inspector y Nivel de Severidad
-            tlpInputs.Controls.Add(new Label { Text = "Inspector / Severidad:", Anchor = AnchorStyles.Left, AutoSize = true }, 0, 3);
-            var pnlInspSev = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
-            pnlInspSev.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
-            pnlInspSev.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
-            _cboInspector = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
-            _cboSeverityLevel = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
-            _cboSeverityLevel.SelectedIndexChanged += (s, e) => RecalculateReturnChargesPreview();
-            pnlInspSev.Controls.Add(_cboInspector, 0, 0);
-            pnlInspSev.Controls.Add(_cboSeverityLevel, 1, 0);
-            tlpInputs.Controls.Add(pnlInspSev, 1, 3);
+            _cboInspector = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
 
-            // Fila 4: Horómetro Retorno (h) y Combustible (L)
-            tlpInputs.Controls.Add(new Label { Text = "Horómetro (h) / Diésel (L):", Anchor = AnchorStyles.Left, AutoSize = true }, 0, 4);
-            var pnlMeterFuel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
-            pnlMeterFuel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
-            pnlMeterFuel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
-            _nudReturnedHourMeter = new NumericUpDown { Dock = DockStyle.Fill, Minimum = 0m, Maximum = 999999m, DecimalPlaces = 2 };
-            _nudReturnedFuelLiters = new NumericUpDown { Dock = DockStyle.Fill, Minimum = 0m, Maximum = 5000m, DecimalPlaces = 2 };
-            _nudReturnedHourMeter.ValueChanged += (s, e) => RecalculateReturnChargesPreview();
-            _nudReturnedFuelLiters.ValueChanged += (s, e) => RecalculateReturnChargesPreview();
-            pnlMeterFuel.Controls.Add(_nudReturnedHourMeter, 0, 0);
-            pnlMeterFuel.Controls.Add(_nudReturnedFuelLiters, 1, 0);
-            tlpInputs.Controls.Add(pnlMeterFuel, 1, 4);
+            _unitReferenceBanner = UITheme.CreateBanner("Selecciona un contrato y una unidad para ver las lecturas de salida.", BannerKind.Info, out _lblUnitReference, height: 32);
+            _unitReferenceBanner.Dock = DockStyle.Fill;
+            _unitReferenceBanner.Margin = new Padding(4, 2, 4, 4);
 
-            // Fila 5: Odómetro (km) y Costo Estimado Reparación ($)
-            tlpInputs.Controls.Add(new Label { Text = "Odómetro (km) / Reparación ($):", Anchor = AnchorStyles.Left, AutoSize = true }, 0, 5);
-            var pnlOdoCost = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
-            pnlOdoCost.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
-            pnlOdoCost.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
-            _nudReturnedOdometerKm = new NumericUpDown { Dock = DockStyle.Fill, Minimum = 0m, Maximum = 9999999m, DecimalPlaces = 2 };
-            _nudEstimatedRepairCost = new NumericUpDown { Dock = DockStyle.Fill, Minimum = 0m, Maximum = 1000000m, DecimalPlaces = 2 };
-            _nudEstimatedRepairCost.ValueChanged += (s, e) => RecalculateReturnChargesPreview();
-            pnlOdoCost.Controls.Add(_nudReturnedOdometerKm, 0, 0);
-            pnlOdoCost.Controls.Add(_nudEstimatedRepairCost, 1, 0);
-            tlpInputs.Controls.Add(pnlOdoCost, 1, 5);
+            _nudReturnedHourMeter = new NumericUpDown { Minimum = 0m, Maximum = 999999m, DecimalPlaces = 2, ThousandsSeparator = true };
+            _nudReturnedFuelLiters = new NumericUpDown { Minimum = 0m, Maximum = 5000m, DecimalPlaces = 2 };
+            _nudReturnedHourMeter.ValueChanged += (_, _) => RecalculateReturnChargesPreview();
+            _nudReturnedFuelLiters.ValueChanged += (_, _) => RecalculateReturnChargesPreview();
 
-            // Fila 6: Descripción de Daños
-            tlpInputs.Controls.Add(new Label { Text = "Descripción de Daños:", Anchor = AnchorStyles.Left, AutoSize = true }, 0, 6);
-            _txtDamageDescription = new TextBox { Dock = DockStyle.Fill, MaxLength = 250, Text = "Sin daños estructurales ni fugas hidráulicas" };
-            tlpInputs.Controls.Add(_txtDamageDescription, 1, 6);
+            _nudReturnedOdometerKm = new NumericUpDown { Minimum = 0m, Maximum = 9999999m, DecimalPlaces = 2, ThousandsSeparator = true };
+            _cboSeverityLevel = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
+            _cboSeverityLevel.SelectedIndexChanged += (_, _) => RecalculateReturnChargesPreview();
 
-            // Fila 7: Comentarios del Inspector y CheckBox Enviar a Taller
-            tlpInputs.Controls.Add(new Label { Text = "Comentarios / Taller:", Anchor = AnchorStyles.Left, AutoSize = true }, 0, 7);
-            var pnlCommentsMaint = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
-            pnlCommentsMaint.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 60f));
-            pnlCommentsMaint.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 40f));
-            _txtInspectorComments = new TextBox { Dock = DockStyle.Fill, MaxLength = 250, Text = "Recepción conforme en patio principal" };
+            _nudEstimatedRepairCost = new NumericUpDown { Minimum = 0m, Maximum = 1000000m, DecimalPlaces = 2, Increment = 500m, ThousandsSeparator = true };
+            _nudEstimatedRepairCost.ValueChanged += (_, _) => RecalculateReturnChargesPreview();
+
             _chkSendToMaintenance = new CheckBox
             {
-                Dock = DockStyle.Fill,
-                Text = "Enviar a Taller (MAINT_CORR)",
-                Font = new Font("Segoe UI", 8f, FontStyle.Bold),
-                ForeColor = GridViewStyler.CorporateDangerRed
+                Text = "Enviar unidad a taller correctivo",
+                AutoSize = true,
+                Dock = DockStyle.Bottom,
+                Margin = new Padding(6, 0, 4, 8),
+                Font = new Font("Segoe UI", 8.75f, FontStyle.Bold),
+                ForeColor = UITheme.Danger
             };
-            pnlCommentsMaint.Controls.Add(_txtInspectorComments, 0, 0);
-            pnlCommentsMaint.Controls.Add(_chkSendToMaintenance, 1, 0);
-            tlpInputs.Controls.Add(pnlCommentsMaint, 1, 7);
 
-            // Fila 8: Botón Procesar Inspección
-            var pnlActionBtn = new Panel { Dock = DockStyle.Fill };
-            _btnProcessInspection = GridViewStyler.CreateActionButton("Procesar Devolución e Inspección Transaccional (usp_ReturnInspectionProcess)", GridViewStyler.CorporateSuccessGreen, 360, 34);
+            _txtDamageDescription = new TextBox { MaxLength = 250, PlaceholderText = "Describe daños detectados o deja vacío si regresó en buen estado" };
+            _txtInspectorComments = new TextBox { MaxLength = 250, PlaceholderText = "Observaciones de recepción en patio (opcional)" };
+
+            tlpInputs.Controls.Add(UITheme.CreateStackedField("Folio de inspección", _txtInspectionFolio, required: true), 0, 0);
+            tlpInputs.Controls.Add(UITheme.CreateStackedField("Contrato activo", _cboContract, required: true), 1, 0);
+            tlpInputs.Controls.Add(UITheme.CreateStackedField("Unidad por devolver", _cboUnit, required: true), 0, 1);
+            tlpInputs.Controls.Add(UITheme.CreateStackedField("Inspector de patio", _cboInspector), 1, 1);
+
+            tlpInputs.Controls.Add(_unitReferenceBanner, 0, 2);
+            tlpInputs.SetColumnSpan(_unitReferenceBanner, 2);
+
+            tlpInputs.Controls.Add(UITheme.CreateStackedField("Horómetro de retorno (h)", _nudReturnedHourMeter, required: true), 0, 3);
+            tlpInputs.Controls.Add(UITheme.CreateStackedField("Combustible devuelto (L)", _nudReturnedFuelLiters), 1, 3);
+            tlpInputs.Controls.Add(UITheme.CreateStackedField("Odómetro de retorno (km)", _nudReturnedOdometerKm), 0, 4);
+            tlpInputs.Controls.Add(UITheme.CreateStackedField("Severidad del daño", _cboSeverityLevel), 1, 4);
+            tlpInputs.Controls.Add(UITheme.CreateStackedField("Costo estimado reparación ($)", _nudEstimatedRepairCost), 0, 5);
+            tlpInputs.Controls.Add(_chkSendToMaintenance, 1, 5);
+
+            var damageField = UITheme.CreateStackedField("Descripción de daños", _txtDamageDescription);
+            tlpInputs.Controls.Add(damageField, 0, 6);
+            tlpInputs.SetColumnSpan(damageField, 2);
+
+            var commentField = UITheme.CreateStackedField("Comentarios del inspector", _txtInspectorComments);
+            tlpInputs.Controls.Add(commentField, 0, 7);
+            tlpInputs.SetColumnSpan(commentField, 2);
+
+            _btnProcessInspection = UITheme.CreateSuccessButton("Registrar Devolución e Inspección", 260, 38, _toolTip, "Guarda la inspección, actualiza el estado de la unidad y liquida garantía");
             _btnProcessInspection.Click += OnProcessInspectionClicked;
-            pnlActionBtn.Controls.Add(_btnProcessInspection);
-            tlpInputs.Controls.Add(pnlActionBtn, 1, 8);
+            var actionWrap = UITheme.CreateActionGrid(1, _btnProcessInspection);
 
-            grpInspectionForm.Controls.Add(tlpInputs);
-            topPanel.Controls.Add(grpInspectionForm, 0, 0);
+            formScroll.Controls.Add(actionWrap);
+            formScroll.Controls.Add(tlpInputs);
+            formBody.Controls.Add(formScroll);
+            topGrid.Controls.Add(formCard, 0, 0);
 
-            // Columna 2 Superior: Grilla de Unidades Pendientes + Panel de Previsualización de Recargos
-            var pnlRightTop = new Panel { Dock = DockStyle.Fill, Padding = new Padding(6, 0, 0, 0) };
-
-            var grpUnreturned = new GroupBox
-            {
-                Text = "Unidades Pendientes de Devolución en el Contrato Seleccionado",
-                Dock = DockStyle.Fill,
-                Font = new Font("Segoe UI", 9.25f, FontStyle.Bold),
-                Padding = new Padding(8)
-            };
+            // CARD 2: Unidades pendientes + Liquidación en vivo
+            var rightCard = UITheme.CreateCard(
+                "2. Unidades Pendientes y Liquidación de Garantía",
+                out var rightBody,
+                subtitle: "Selecciona una unidad pendiente para cargar automáticamente sus lecturas de salida.",
+                accentColor: UITheme.WarningAccent,
+                bodyPadding: new Padding(12, 8, 12, 10));
+            rightCard.Margin = new Padding(6, 0, 0, 0);
 
             _dgvUnreturnedUnits = new DataGridView { Dock = DockStyle.Fill };
             GridViewStyler.ApplyCorporateStyle(_dgvUnreturnedUnits, readOnly: true);
             _dgvUnreturnedUnits.SelectionChanged += OnUnreturnedGridSelectionChanged;
 
-            // Panel de Recargos en Vivo (Cálculo Financiero y Liquidación)
-            var pnlSurchargePreview = new GroupBox
+            // Tarjeta de cálculo de recargos en vivo
+            var pnlSurchargePreview = new Panel
             {
-                Text = "Previsualización Financiera de Recargos y Liquidación de Garantía",
                 Dock = DockStyle.Bottom,
-                Height = 150,
-                Font = new Font("Segoe UI", 8.75f, FontStyle.Bold),
-                BackColor = Color.FromArgb(240, 245, 252),
-                Padding = new Padding(8)
+                Height = 152,
+                BackColor = UITheme.SubtleBg,
+                Padding = new Padding(12, 8, 12, 8),
+                Margin = new Padding(0, 8, 0, 0)
+            };
+            pnlSurchargePreview.Paint += (_, e) =>
+            {
+                using var pen = new Pen(UITheme.BorderStrong, 1f);
+                e.Graphics.DrawRectangle(pen, 0, 0, pnlSurchargePreview.Width - 1, pnlSurchargePreview.Height - 1);
             };
 
             var tlpSurcharges = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
                 ColumnCount = 3,
-                RowCount = 4,
-                Font = new Font("Segoe UI", 8.5f, FontStyle.Regular)
+                RowCount = 5,
+                BackColor = Color.Transparent
             };
             tlpSurcharges.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.3f));
             tlpSurcharges.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.3f));
             tlpSurcharges.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.4f));
+            tlpSurcharges.RowStyles.Add(new RowStyle(SizeType.Absolute, 22f));
+            tlpSurcharges.RowStyles.Add(new RowStyle(SizeType.Absolute, 24f));
+            tlpSurcharges.RowStyles.Add(new RowStyle(SizeType.Absolute, 24f));
+            tlpSurcharges.RowStyles.Add(new RowStyle(SizeType.Absolute, 26f));
+            tlpSurcharges.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
-            _lblHoursUsed = new Label { Text = "Horas Uso: 0.00 h", AutoSize = true };
-            _lblExcessHours = new Label { Text = "Horas Exceso: 0.00 h", AutoSize = true };
-            _lblExcessHoursCharge = new Label { Text = "Cargo Exceso: $0.00", AutoSize = true, ForeColor = GridViewStyler.CorporateDangerRed };
+            var lblPrevTitle = new Label
+            {
+                Text = "CÁLCULO EN VIVO DE RECARGOS Y GARANTÍA",
+                Font = UITheme.FontSectionHeader,
+                ForeColor = UITheme.Primary,
+                Dock = DockStyle.Fill
+            };
+            tlpSurcharges.Controls.Add(lblPrevTitle, 0, 0);
+            tlpSurcharges.SetColumnSpan(lblPrevTitle, 3);
 
-            _lblFuelDeficit = new Label { Text = "Déficit Diésel: 0.00 L", AutoSize = true };
-            _lblFuelCharge = new Label { Text = "Cargo Diésel: $0.00", AutoSize = true, ForeColor = GridViewStyler.CorporateDangerRed };
-            _lblLateDays = new Label { Text = "Días Atraso: 0", AutoSize = true };
+            _lblHoursUsed = new Label { Text = "Horas uso: 0.00 h", Dock = DockStyle.Fill, Font = UITheme.FontSmall, ForeColor = UITheme.TextPrimary };
+            _lblExcessHours = new Label { Text = "Exceso: 0.00 h", Dock = DockStyle.Fill, Font = UITheme.FontSmall, ForeColor = UITheme.TextSecondary };
+            _lblExcessHoursCharge = new Label { Text = "Cargo exceso: $0.00", Dock = DockStyle.Fill, Font = UITheme.FontSmall, ForeColor = UITheme.Danger };
 
-            _lblLateCharge = new Label { Text = "Cargo Mora: $0.00", AutoSize = true, ForeColor = GridViewStyler.CorporateDangerRed };
-            _lblDamageCharge = new Label { Text = "Cargo Daños: $0.00", AutoSize = true, ForeColor = GridViewStyler.CorporateDangerRed };
-            _lblTotalExtraCharges = new Label { Text = "Recargos Totales: $0.00", AutoSize = true, Font = new Font("Segoe UI", 8.75f, FontStyle.Bold), ForeColor = GridViewStyler.CorporateDangerRed };
+            _lblFuelDeficit = new Label { Text = "Déficit diésel: 0.00 L", Dock = DockStyle.Fill, Font = UITheme.FontSmall, ForeColor = UITheme.TextPrimary };
+            _lblFuelCharge = new Label { Text = "Cargo diésel: $0.00", Dock = DockStyle.Fill, Font = UITheme.FontSmall, ForeColor = UITheme.Danger };
+            _lblLateDays = new Label { Text = "Atraso: 0 días", Dock = DockStyle.Fill, Font = UITheme.FontSmall, ForeColor = UITheme.TextSecondary };
 
-            _lblDepositRefund = new Label { Text = "Reembolso Garantía: $0.00", AutoSize = true, Font = new Font("Segoe UI", 9f, FontStyle.Bold), ForeColor = GridViewStyler.CorporateSuccessGreen };
-            _lblContractTotalSurcharges = new Label { Text = "Recargos Contrato (Acum): $0.00", AutoSize = true, Font = new Font("Segoe UI", 8.5f, FontStyle.Bold), ForeColor = GridViewStyler.CorporateDarkNavy };
+            _lblLateCharge = new Label { Text = "Cargo mora: $0.00", Dock = DockStyle.Fill, Font = UITheme.FontSmall, ForeColor = UITheme.Danger };
+            _lblDamageCharge = new Label { Text = "Cargo daños: $0.00", Dock = DockStyle.Fill, Font = UITheme.FontSmall, ForeColor = UITheme.Danger };
+            _lblContractTotalSurcharges = new Label { Text = "Acum. contrato: $0.00", Dock = DockStyle.Fill, Font = UITheme.FontSmall, ForeColor = UITheme.TextSecondary };
 
-            tlpSurcharges.Controls.Add(_lblHoursUsed, 0, 0);
-            tlpSurcharges.Controls.Add(_lblExcessHours, 1, 0);
-            tlpSurcharges.Controls.Add(_lblExcessHoursCharge, 2, 0);
+            _lblTotalExtraCharges = new Label
+            {
+                Text = "Total recargos: $0.00 MXN",
+                Dock = DockStyle.Fill,
+                Font = new Font("Segoe UI", 10f, FontStyle.Bold),
+                ForeColor = UITheme.Danger,
+                TextAlign = ContentAlignment.BottomLeft
+            };
+            _lblDepositRefund = new Label
+            {
+                Text = "Reembolso garantía: $0.00 MXN",
+                Dock = DockStyle.Fill,
+                Font = new Font("Segoe UI", 10.5f, FontStyle.Bold),
+                ForeColor = UITheme.Success,
+                TextAlign = ContentAlignment.BottomRight
+            };
 
-            tlpSurcharges.Controls.Add(_lblFuelDeficit, 0, 1);
-            tlpSurcharges.Controls.Add(_lblFuelCharge, 1, 1);
-            tlpSurcharges.Controls.Add(_lblLateDays, 2, 1);
+            tlpSurcharges.Controls.Add(_lblHoursUsed, 0, 1);
+            tlpSurcharges.Controls.Add(_lblExcessHours, 1, 1);
+            tlpSurcharges.Controls.Add(_lblExcessHoursCharge, 2, 1);
 
-            tlpSurcharges.Controls.Add(_lblLateCharge, 0, 2);
-            tlpSurcharges.Controls.Add(_lblDamageCharge, 1, 2);
-            tlpSurcharges.Controls.Add(_lblTotalExtraCharges, 2, 2);
+            tlpSurcharges.Controls.Add(_lblFuelDeficit, 0, 2);
+            tlpSurcharges.Controls.Add(_lblFuelCharge, 1, 2);
+            tlpSurcharges.Controls.Add(_lblLateDays, 2, 2);
 
-            tlpSurcharges.Controls.Add(_lblDepositRefund, 0, 3);
-            tlpSurcharges.Controls.Add(_lblContractTotalSurcharges, 1, 3);
+            tlpSurcharges.Controls.Add(_lblLateCharge, 0, 3);
+            tlpSurcharges.Controls.Add(_lblDamageCharge, 1, 3);
+            tlpSurcharges.Controls.Add(_lblContractTotalSurcharges, 2, 3);
+
+            tlpSurcharges.Controls.Add(_lblTotalExtraCharges, 0, 4);
+            tlpSurcharges.Controls.Add(_lblDepositRefund, 1, 4);
+            tlpSurcharges.SetColumnSpan(_lblDepositRefund, 2);
 
             pnlSurchargePreview.Controls.Add(tlpSurcharges);
 
-            grpUnreturned.Controls.Add(_dgvUnreturnedUnits);
-            grpUnreturned.Controls.Add(pnlSurchargePreview);
+            rightBody.Controls.Add(_dgvUnreturnedUnits);
+            rightBody.Controls.Add(pnlSurchargePreview);
+            topGrid.Controls.Add(rightCard, 1, 0);
 
-            pnlRightTop.Controls.Add(grpUnreturned);
-            topPanel.Controls.Add(pnlRightTop, 1, 0);
+            splitMain.Panel1.Controls.Add(topGrid);
 
-            splitMain.Panel1.Controls.Add(topPanel);
-
-            // SECCIÓN INFERIOR: Historial de Inspecciones y Peritajes de Daños
-            var grpHistory = new GroupBox
-            {
-                Text = "Historial de Inspecciones y Peritajes Técnicos de Daño (vw_ReturnInspectionsWithDamages)",
-                Dock = DockStyle.Fill,
-                Font = new Font("Segoe UI", 9.25f, FontStyle.Bold),
-                Padding = new Padding(10)
-            };
+            // INFERIOR: Historial de inspecciones
+            var historyCard = UITheme.CreateCard("Historial de Inspecciones Realizadas", out var historyBody, bodyPadding: new Padding(12, 8, 12, 0));
 
             var pnlHistoryBar = new FlowLayoutPanel
             {
                 Dock = DockStyle.Top,
-                Height = 38,
-                FlowDirection = FlowDirection.LeftToRight
+                Height = 42,
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents = false,
+                Padding = new Padding(0, 2, 0, 4)
             };
 
-            pnlHistoryBar.Controls.Add(new Label { Text = "Buscar en Historial:", AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(4, 7, 4, 4) });
-            _txtSearchHistory = new TextBox { Width = 220, Margin = new Padding(4, 4, 10, 4) };
-            _txtSearchHistory.TextChanged += (s, e) => LoadInspectionsHistory();
-            pnlHistoryBar.Controls.Add(_txtSearchHistory);
+            _txtSearchHistory = UITheme.CreateSearchBox("Buscar por folio, contrato, cliente o unidad...", 260);
+            _txtSearchHistory.TextChanged += (_, _) => LoadInspectionsHistory();
 
-            _btnRefresh = GridViewStyler.CreateActionButton("Actualizar Historial", GridViewStyler.CorporatePrimaryBlue, 150, 28);
-            _btnRefresh.Click += (s, e) => LoadInspectionsHistory();
-            pnlHistoryBar.Controls.Add(_btnRefresh);
+            _btnRefresh = UITheme.CreatePrimaryButton("Actualizar", 96, 30);
+            _btnRefresh.Margin = new Padding(0, 2, 6, 0);
+            _btnRefresh.Click += (_, _) => { LoadActiveContracts(); LoadInspectionsHistory(); };
 
-            _btnExportCsv = GridViewStyler.CreateActionButton("Exportar CSV", GridViewStyler.CorporateDarkNavy, 120, 28);
-            _btnExportCsv.Click += (s, e) => GridViewStyler.ExportDataGridViewToCsv(_dgvInspectionsHistory, "Inspecciones_Retorno.csv");
-            pnlHistoryBar.Controls.Add(_btnExportCsv);
+            _btnExportCsv = UITheme.CreateSecondaryButton("Exportar CSV", 112, 30);
+            _btnExportCsv.Margin = new Padding(0, 2, 0, 0);
+            _btnExportCsv.Click += (_, _) => GridViewStyler.ExportDataGridViewToCsv(_dgvInspectionsHistory, "Inspecciones_Retorno.csv");
+
+            pnlHistoryBar.Controls.AddRange(new Control[] { _txtSearchHistory, _btnRefresh, _btnExportCsv });
 
             _dgvInspectionsHistory = new DataGridView { Dock = DockStyle.Fill };
             GridViewStyler.ApplyCorporateStyle(_dgvInspectionsHistory, readOnly: true);
 
-            grpHistory.Controls.Add(_dgvInspectionsHistory);
-            grpHistory.Controls.Add(pnlHistoryBar);
+            var footer = UITheme.CreateGridFooter(out _lblHistoryCount);
 
-            splitMain.Panel2.Controls.Add(grpHistory);
+            historyBody.Controls.Add(_dgvInspectionsHistory);
+            historyBody.Controls.Add(footer);
+            historyBody.Controls.Add(pnlHistoryBar);
 
-            Controls.Add(splitMain);
+            splitMain.Panel2.Controls.Add(historyCard);
+            bodyWrap.Controls.Add(splitMain);
+
+            Controls.Add(bodyWrap);
+            if (readOnlyBanner != null) Controls.Add(readOnlyBanner);
             Controls.Add(headerPanel);
         }
 
@@ -389,18 +388,14 @@ namespace MachineryRentalSystem.Forms.Operations
         {
             try
             {
-                // Empleados Inspectores
                 var dtEmployees = _employeeRepo.GetEmployees();
                 _cboInspector.DisplayMember = "FullName";
                 _cboInspector.ValueMember = "EmployeeId";
                 _cboInspector.DataSource = dtEmployees;
 
                 if (SessionContext.CurrentEmployeeId > 0)
-                {
                     _cboInspector.SelectedValue = SessionContext.CurrentEmployeeId;
-                }
 
-                // Niveles de Severidad de Daño
                 var dtSeverity = _catalogRepo.GetDamageSeverityLevels(onlyActive: true);
                 _cboSeverityLevel.DisplayMember = "SeverityName";
                 _cboSeverityLevel.ValueMember = "SeverityLevelId";
@@ -427,6 +422,7 @@ namespace MachineryRentalSystem.Forms.Operations
                 {
                     _cboUnit.DataSource = null;
                     _dgvUnreturnedUnits.DataSource = null;
+                    _lblUnitReference.Text = "No hay contratos activos con unidades pendientes de devolución en esta sucursal.";
                 }
             }
             catch (Exception ex)
@@ -456,35 +452,20 @@ namespace MachineryRentalSystem.Forms.Operations
                     _cboUnit.ValueMember = "UnitId";
                     _cboUnit.DataSource = dtUnits;
 
-                    // Ocultar columnas internas en grilla
-                    string[] hiddenCols = { "ContractDetailId", "ContractId", "UnitId", "ModelId", "ModelCode", "SerialNumber" };
-                    foreach (var col in hiddenCols)
-                    {
-                        if (_dgvUnreturnedUnits.Columns.Contains(col))
-                            _dgvUnreturnedUnits.Columns[col].Visible = false;
-                    }
+                    GridViewStyler.HideColumns(_dgvUnreturnedUnits, "ContractDetailId", "ContractId", "UnitId", "ModelId", "ModelCode", "SerialNumber");
 
-                    if (_dgvUnreturnedUnits.Columns.Contains("UnitInternalCode"))
-                        _dgvUnreturnedUnits.Columns["UnitInternalCode"].HeaderText = "Código";
-                    if (_dgvUnreturnedUnits.Columns.Contains("ModelName"))
-                        _dgvUnreturnedUnits.Columns["ModelName"].HeaderText = "Modelo";
-                    if (_dgvUnreturnedUnits.Columns.Contains("StartHourMeter"))
-                        _dgvUnreturnedUnits.Columns["StartHourMeter"].HeaderText = "Horóm. Salida";
-                    if (_dgvUnreturnedUnits.Columns.Contains("DispatchedFuelLiters"))
-                        _dgvUnreturnedUnits.Columns["DispatchedFuelLiters"].HeaderText = "Diésel Salida";
-                    if (_dgvUnreturnedUnits.Columns.Contains("AppliedDailyRate"))
-                    {
-                        _dgvUnreturnedUnits.Columns["AppliedDailyRate"].HeaderText = "Tarifa Diaria";
-                        _dgvUnreturnedUnits.Columns["AppliedDailyRate"].DefaultCellStyle.Format = "C2";
-                    }
+                    GridViewStyler.FormatColumn(_dgvUnreturnedUnits, "UnitInternalCode", "Unidad", fillWeight: 78f);
+                    GridViewStyler.FormatColumn(_dgvUnreturnedUnits, "ModelName", "Modelo", fillWeight: 145f);
+                    GridViewStyler.FormatColumn(_dgvUnreturnedUnits, "StartHourMeter", "Horóm. Salida", "N1", alignRight: true, fillWeight: 88f);
+                    GridViewStyler.FormatColumn(_dgvUnreturnedUnits, "DispatchedFuelLiters", "Diésel Salida (L)", "N1", alignRight: true, fillWeight: 92f);
+                    GridViewStyler.FormatColumn(_dgvUnreturnedUnits, "AppliedDailyRate", "Tarifa Día", "C2", alignRight: true, fillWeight: 88f);
 
-                    // Total acumulado de recargos del contrato
                     decimal contractSurcharges = _contractRepo.GetContractTotalSurcharges(contractId);
-                    _lblContractTotalSurcharges.Text = $"Recargos Contrato (Acum): {MetricUnitFormatter.FormatCurrency(contractSurcharges)}";
+                    _lblContractTotalSurcharges.Text = $"Acum. contrato: {MetricUnitFormatter.FormatCurrency(contractSurcharges)}";
                 }
                 catch (Exception ex)
                 {
-                    ErrorHandler.HandleException(ex, "Carga de Unidades por Devolver");
+                    ErrorHandler.HandleException(ex, "Carga de Unidades Pendientes");
                 }
             }
         }
@@ -492,14 +473,12 @@ namespace MachineryRentalSystem.Forms.Operations
         private void OnUnitSelectionChanged(object? sender, EventArgs e)
         {
             if (_cboUnit.SelectedItem is DataRowView unitRow)
-            {
                 ApplyUnitRowToInspection(unitRow);
-            }
         }
 
         private void OnUnreturnedGridSelectionChanged(object? sender, EventArgs e)
         {
-            if (_dgvUnreturnedUnits.CurrentRow != null && _dgvUnreturnedUnits.CurrentRow.DataBoundItem is DataRowView unitRow)
+            if (_dgvUnreturnedUnits.CurrentRow?.DataBoundItem is DataRowView unitRow)
             {
                 int unitId = Convert.ToInt32(unitRow["UnitId"]);
                 _cboUnit.SelectedValue = unitId;
@@ -529,6 +508,10 @@ namespace MachineryRentalSystem.Forms.Operations
                 _nudReturnedFuelLiters.Value = Math.Max(_nudReturnedFuelLiters.Minimum, _currentDispatchedFuel);
                 _nudReturnedOdometerKm.Value = Math.Max(_nudReturnedOdometerKm.Minimum, odo);
 
+                _lblUnitReference.Text =
+                    $"Salida → Horómetro: {_currentStartHourMeter:N1} h  ·  Diésel: {_currentDispatchedFuel:N1} L  ·  " +
+                    $"Vence: {_currentScheduledEndDate:dd/MM/yyyy}  ·  Garantía: {MetricUnitFormatter.FormatCurrency(_currentDepositAmount)}";
+
                 RecalculateReturnChargesPreview();
             }
             catch
@@ -551,10 +534,10 @@ namespace MachineryRentalSystem.Forms.Operations
                     if (sevRow.Row.Table.Columns.Contains("FixedPenaltyFee"))
                         severityFixedFee = Convert.ToDecimal(sevRow["FixedPenaltyFee"]);
 
-                    if (sevRow.Row.Table.Columns.Contains("RequiresImmediateMaintenance"))
+                    if (sevRow.Row.Table.Columns.Contains("RequiresImmediateMaintenance") &&
+                        Convert.ToBoolean(sevRow["RequiresImmediateMaintenance"]))
                     {
-                        bool reqMaint = Convert.ToBoolean(sevRow["RequiresImmediateMaintenance"]);
-                        if (reqMaint) _chkSendToMaintenance.Checked = true;
+                        _chkSendToMaintenance.Checked = true;
                     }
                 }
 
@@ -574,19 +557,20 @@ namespace MachineryRentalSystem.Forms.Operations
                     severityFixedFee: severityFixedFee,
                     depositAmount: _currentDepositAmount);
 
-                _lblHoursUsed.Text = $"Horas Uso: {MetricUnitFormatter.FormatHours(charges.HoursUsed)}";
-                _lblExcessHours.Text = $"Horas Exceso: {MetricUnitFormatter.FormatHours(charges.ExcessHours)}";
-                _lblExcessHoursCharge.Text = $"Cargo Exceso: {MetricUnitFormatter.FormatCurrency(charges.ExcessHoursCharge)}";
+                _lblHoursUsed.Text = $"Horas uso: {MetricUnitFormatter.FormatHours(charges.HoursUsed)}";
+                _lblExcessHours.Text = $"Exceso: {MetricUnitFormatter.FormatHours(charges.ExcessHours)}";
+                _lblExcessHoursCharge.Text = $"Cargo exceso: {MetricUnitFormatter.FormatCurrency(charges.ExcessHoursCharge)}";
 
-                _lblFuelDeficit.Text = $"Déficit Diésel: {MetricUnitFormatter.FormatVolumeLiters(charges.FuelDeficitLiters)}";
-                _lblFuelCharge.Text = $"Cargo Diésel: {MetricUnitFormatter.FormatCurrency(charges.FuelCharge)}";
-                _lblLateDays.Text = $"Días Atraso: {charges.LateDays} días";
+                _lblFuelDeficit.Text = $"Déficit diésel: {MetricUnitFormatter.FormatVolumeLiters(charges.FuelDeficitLiters)}";
+                _lblFuelCharge.Text = $"Cargo diésel: {MetricUnitFormatter.FormatCurrency(charges.FuelCharge)}";
+                _lblLateDays.Text = $"Atraso: {charges.LateDays} día(s)";
 
-                _lblLateCharge.Text = $"Cargo Mora: {MetricUnitFormatter.FormatCurrency(charges.LateCharge)}";
-                _lblDamageCharge.Text = $"Cargo Daños: {MetricUnitFormatter.FormatCurrency(charges.DamageCharge)}";
-                _lblTotalExtraCharges.Text = $"Recargos Totales: {MetricUnitFormatter.FormatCurrency(charges.TotalExtraCharges)}";
+                _lblLateCharge.Text = $"Cargo mora: {MetricUnitFormatter.FormatCurrency(charges.LateCharge)}";
+                _lblDamageCharge.Text = $"Cargo daños: {MetricUnitFormatter.FormatCurrency(charges.DamageCharge)}";
+                _lblTotalExtraCharges.Text = $"Total recargos: {MetricUnitFormatter.FormatCurrency(charges.TotalExtraCharges)}";
+                _lblTotalExtraCharges.ForeColor = charges.TotalExtraCharges > 0m ? UITheme.Danger : UITheme.TextPrimary;
 
-                _lblDepositRefund.Text = $"Reembolso Garantía: {MetricUnitFormatter.FormatCurrency(charges.DepositRefund)}";
+                _lblDepositRefund.Text = $"Reembolso garantía: {MetricUnitFormatter.FormatCurrency(charges.DepositRefund)}";
             }
             catch
             {
@@ -600,25 +584,25 @@ namespace MachineryRentalSystem.Forms.Operations
             {
                 if (!PermissionGuardService.CanProcessInspections())
                 {
-                    ErrorHandler.ShowWarning("El rol actual del usuario no cuenta con privilegios para procesar inspecciones de retorno.");
+                    ErrorHandler.ShowWarning("Tu perfil actual no cuenta con permisos para procesar inspecciones de devolución.", "Permiso Restringido");
                     return;
                 }
 
                 if (string.IsNullOrWhiteSpace(_txtInspectionFolio.Text))
                 {
-                    ErrorHandler.ShowWarning("Debe proporcionar un folio de inspección válido.");
+                    ErrorHandler.ShowWarning("Ingresa un folio de inspección válido.");
                     return;
                 }
 
                 if (_cboContract.SelectedValue == null)
                 {
-                    ErrorHandler.ShowWarning("Debe seleccionar un contrato de renta activo.");
+                    ErrorHandler.ShowWarning("Selecciona un contrato de renta activo.");
                     return;
                 }
 
                 if (_cboUnit.SelectedValue == null)
                 {
-                    ErrorHandler.ShowWarning("Debe seleccionar la unidad de maquinaria devuelta.");
+                    ErrorHandler.ShowWarning("Selecciona la unidad devuelta.");
                     return;
                 }
 
@@ -629,9 +613,17 @@ namespace MachineryRentalSystem.Forms.Operations
 
                 if (_nudReturnedHourMeter.Value < _currentStartHourMeter)
                 {
-                    ErrorHandler.ShowWarning($"El horómetro de retorno ({_nudReturnedHourMeter.Value:N2} h) no puede ser menor al de salida ({_currentStartHourMeter:N2} h).");
+                    ErrorHandler.ShowWarning($"El horómetro de retorno ({_nudReturnedHourMeter.Value:N2} h) no puede ser menor al de salida ({_currentStartHourMeter:N2} h).", "Validación de Horómetro");
                     return;
                 }
+
+                string damageText = string.IsNullOrWhiteSpace(_txtDamageDescription.Text)
+                    ? "Sin daños reportados"
+                    : _txtDamageDescription.Text.Trim();
+
+                string commentsText = string.IsNullOrWhiteSpace(_txtInspectorComments.Text)
+                    ? "Recepción registrada en patio"
+                    : _txtInspectorComments.Text.Trim();
 
                 var request = new ReturnInspectionRequest
                 {
@@ -643,29 +635,33 @@ namespace MachineryRentalSystem.Forms.Operations
                     ReturnedHourMeter = _nudReturnedHourMeter.Value,
                     ReturnedFuelLiters = _nudReturnedFuelLiters.Value,
                     ReturnedOdometerKm = _nudReturnedOdometerKm.Value,
-                    DamageDescription = _txtDamageDescription.Text.Trim(),
+                    DamageDescription = damageText,
                     EstimatedRepairCost = _nudEstimatedRepairCost.Value,
                     SendToMaintenance = _chkSendToMaintenance.Checked,
-                    InspectorComments = _txtInspectorComments.Text.Trim()
+                    InspectorComments = commentsText
                 };
 
                 int newInspectionId = _inspectionService.ProcessReturn(request);
 
                 string maintMessage = _chkSendToMaintenance.Checked
-                    ? "\nLa unidad ha sido transferida automáticamente a Taller Correctivo (MAINT_CORR)."
-                    : "\nLa unidad ha sido liberada y regresa a estado Disponible en Patio (AVAILABLE).";
+                    ? "\nLa unidad fue derivada automáticamente a Taller Correctivo."
+                    : "\nLa unidad fue liberada y quedó Disponible en Patio.";
 
                 ErrorHandler.ShowInfo(
-                    $"Inspección de devolución procesada exitosamente con ID #{newInspectionId} y Folio '{request.InspectionFolio}'.{maintMessage}",
-                    "Inspección Concluida");
+                    $"Inspección #{newInspectionId} ({request.InspectionFolio}) registrada correctamente.{maintMessage}",
+                    "Devolución Registrada");
 
                 GenerateNextFolio();
+                _txtDamageDescription.Clear();
+                _txtInspectorComments.Clear();
+                _nudEstimatedRepairCost.Value = 0m;
+                _chkSendToMaintenance.Checked = false;
                 LoadActiveContracts();
                 LoadInspectionsHistory();
             }
             catch (Exception ex)
             {
-                ErrorHandler.HandleException(ex, "Procesamiento de Devolución e Inspección");
+                ErrorHandler.HandleException(ex, "Registro de Inspección de Devolución");
             }
         }
 
@@ -679,45 +675,28 @@ namespace MachineryRentalSystem.Forms.Operations
                 var dt = _returnRepo.GetReturnInspectionsWithDamages(branchId, null, null, search);
                 _dgvInspectionsHistory.DataSource = dt;
 
-                if (_dgvInspectionsHistory.Columns.Contains("InspectionId"))
-                    _dgvInspectionsHistory.Columns["InspectionId"].HeaderText = "ID";
-                if (_dgvInspectionsHistory.Columns.Contains("InspectionFolio"))
-                    _dgvInspectionsHistory.Columns["InspectionFolio"].HeaderText = "Folio Insp.";
-                if (_dgvInspectionsHistory.Columns.Contains("ContractFolio"))
-                    _dgvInspectionsHistory.Columns["ContractFolio"].HeaderText = "Folio Contrato";
-                if (_dgvInspectionsHistory.Columns.Contains("LegalName"))
-                    _dgvInspectionsHistory.Columns["LegalName"].HeaderText = "Cliente";
-                if (_dgvInspectionsHistory.Columns.Contains("UnitInternalCode"))
-                    _dgvInspectionsHistory.Columns["UnitInternalCode"].HeaderText = "Cód. Unidad";
-                if (_dgvInspectionsHistory.Columns.Contains("ModelName"))
-                    _dgvInspectionsHistory.Columns["ModelName"].HeaderText = "Modelo";
-                if (_dgvInspectionsHistory.Columns.Contains("InspectorFullName"))
-                    _dgvInspectionsHistory.Columns["InspectorFullName"].HeaderText = "Inspector";
-                if (_dgvInspectionsHistory.Columns.Contains("InspectionDate"))
-                    _dgvInspectionsHistory.Columns["InspectionDate"].HeaderText = "Fecha Insp.";
-                if (_dgvInspectionsHistory.Columns.Contains("SeverityName"))
-                    _dgvInspectionsHistory.Columns["SeverityName"].HeaderText = "Severidad";
-                if (_dgvInspectionsHistory.Columns.Contains("TotalExtraChargeAmount"))
-                {
-                    _dgvInspectionsHistory.Columns["TotalExtraChargeAmount"].HeaderText = "Recargos Totales";
-                    _dgvInspectionsHistory.Columns["TotalExtraChargeAmount"].DefaultCellStyle.Format = "C2";
-                }
-                if (_dgvInspectionsHistory.Columns.Contains("DepositRefundedAmount"))
-                {
-                    _dgvInspectionsHistory.Columns["DepositRefundedAmount"].HeaderText = "Garantía Reembolsada";
-                    _dgvInspectionsHistory.Columns["DepositRefundedAmount"].DefaultCellStyle.Format = "C2";
-                }
-                if (_dgvInspectionsHistory.Columns.Contains("InspectionResultStatus"))
-                    _dgvInspectionsHistory.Columns["InspectionResultStatus"].HeaderText = "Resultado";
-                if (_dgvInspectionsHistory.Columns.Contains("RequiresMaintenance"))
-                    _dgvInspectionsHistory.Columns["RequiresMaintenance"].HeaderText = "¿A Taller?";
+                GridViewStyler.HideColumns(
+                    _dgvInspectionsHistory,
+                    "ContractId", "BranchId", "BranchName", "CustomerId", "UnitId", "ModelCode",
+                    "InspectorEmployeeId", "LateReturnDays", "LateReturnPenaltyAmount",
+                    "TotalFuelDeficitLiters", "FuelRefillChargeAmount", "SeverityCode",
+                    "EstimatedRepairCost", "TotalDamageChargeAmount", "InspectorComments");
 
-                string[] hiddenCols = { "ContractId", "BranchId", "BranchName", "CustomerId", "UnitId", "ModelCode", "InspectorEmployeeId", "LateReturnDays", "LateReturnPenaltyAmount", "TotalFuelDeficitLiters", "FuelRefillChargeAmount", "SeverityCode", "EstimatedRepairCost", "TotalDamageChargeAmount", "InspectorComments" };
-                foreach (var col in hiddenCols)
-                {
-                    if (_dgvInspectionsHistory.Columns.Contains(col))
-                        _dgvInspectionsHistory.Columns[col].Visible = false;
-                }
+                GridViewStyler.FormatColumn(_dgvInspectionsHistory, "InspectionId", "ID", fillWeight: 38f);
+                GridViewStyler.FormatColumn(_dgvInspectionsHistory, "InspectionFolio", "Folio Insp.", fillWeight: 95f);
+                GridViewStyler.FormatColumn(_dgvInspectionsHistory, "ContractFolio", "Contrato", fillWeight: 95f);
+                GridViewStyler.FormatColumn(_dgvInspectionsHistory, "LegalName", "Cliente", fillWeight: 140f);
+                GridViewStyler.FormatColumn(_dgvInspectionsHistory, "UnitInternalCode", "Unidad", fillWeight: 72f);
+                GridViewStyler.FormatColumn(_dgvInspectionsHistory, "ModelName", "Modelo", fillWeight: 125f);
+                GridViewStyler.FormatColumn(_dgvInspectionsHistory, "InspectorFullName", "Inspector", fillWeight: 105f);
+                GridViewStyler.FormatColumn(_dgvInspectionsHistory, "InspectionDate", "Fecha", fillWeight: 78f);
+                GridViewStyler.FormatColumn(_dgvInspectionsHistory, "SeverityName", "Severidad", fillWeight: 95f);
+                GridViewStyler.FormatColumn(_dgvInspectionsHistory, "TotalExtraChargeAmount", "Recargos", "C2", alignRight: true, fillWeight: 88f);
+                GridViewStyler.FormatColumn(_dgvInspectionsHistory, "DepositRefundedAmount", "Reembolso", "C2", alignRight: true, fillWeight: 88f);
+                GridViewStyler.FormatColumn(_dgvInspectionsHistory, "InspectionResultStatus", "Resultado", fillWeight: 105f);
+                GridViewStyler.FormatColumn(_dgvInspectionsHistory, "RequiresMaintenance", "A Taller", fillWeight: 62f);
+
+                UITheme.UpdateGridCount(_lblHistoryCount, dt.Rows.Count, "inspección", "inspecciones");
             }
             catch (Exception ex)
             {
@@ -727,8 +706,7 @@ namespace MachineryRentalSystem.Forms.Operations
 
         private void ApplySecurityPermissions()
         {
-            bool canInspect = PermissionGuardService.CanProcessInspections();
-            _btnProcessInspection.Enabled = canInspect;
+            _btnProcessInspection.Enabled = PermissionGuardService.CanProcessInspections();
         }
     }
 }

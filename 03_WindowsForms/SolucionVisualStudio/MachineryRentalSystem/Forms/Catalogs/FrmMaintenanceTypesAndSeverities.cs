@@ -10,15 +10,19 @@ using MachineryRentalSystem.Utils.Helpers;
 namespace MachineryRentalSystem.Forms.Catalogs
 {
     /// <summary>
-    /// Formulario de administración de Tipos de Mantenimiento (Preventivo/Correctivo)
-    /// y Niveles de Severidad de Daño para inspecciones de retorno.
+    /// Administración de Tipos de Mantenimiento (Preventivo / Correctivo)
+    /// y Niveles de Severidad de Daño para inspecciones de devolución.
     /// </summary>
     public sealed class FrmMaintenanceTypesAndSeverities : Form
     {
         private readonly CatalogRepository _catalogRepo;
+        private readonly ToolTip _toolTip = new();
 
         // Pestaña 1: Tipos de Mantenimiento
         private DataGridView _dgvMaintenanceTypes = null!;
+        private Label _lblMaintCount = null!;
+        private Panel _maintModeBanner = null!;
+        private Label _lblMaintMode = null!;
         private TextBox _txtMaintId = null!;
         private TextBox _txtMaintTypeCode = null!;
         private TextBox _txtMaintTypeName = null!;
@@ -34,6 +38,9 @@ namespace MachineryRentalSystem.Forms.Catalogs
 
         // Pestaña 2: Severidades de Daño
         private DataGridView _dgvSeverityLevels = null!;
+        private Label _lblSeverityCount = null!;
+        private Panel _severityModeBanner = null!;
+        private Label _lblSeverityMode = null!;
         private TextBox _txtSeverityId = null!;
         private TextBox _txtSeverityCode = null!;
         private TextBox _txtSeverityName = null!;
@@ -42,6 +49,7 @@ namespace MachineryRentalSystem.Forms.Catalogs
         private CheckBox _chkRequiresImmediateMaint = null!;
         private CheckBox _chkBlocksAvailability = null!;
         private CheckBox _chkSeverityIsActive = null!;
+        private Label _lblPenaltyPreview = null!;
         private Button _btnSeverityNew = null!;
         private Button _btnSeveritySave = null!;
         private Button _btnSeverityDelete = null!;
@@ -54,298 +62,304 @@ namespace MachineryRentalSystem.Forms.Catalogs
             ApplyPermissions();
             LoadMaintenanceTypes();
             LoadSeverityLevels();
+            UpdatePenaltyPreview();
         }
 
         private void InitializeComponent()
         {
-            Text = "Catálogo de Tipos de Mantenimiento y Severidades de Daño — MachineryRentalDB";
-            Size = new Size(1050, 700);
-            MinimumSize = new Size(900, 600);
-            StartPosition = FormStartPosition.CenterParent;
-            Font = new Font("Segoe UI", 9.25f, FontStyle.Regular);
-            BackColor = GridViewStyler.CorporateSurfaceLight;
+            UITheme.ConfigureModuleForm(
+                this,
+                "Servicios de Taller y Severidades de Daño",
+                new Size(1120, 720),
+                new Size(920, 600));
 
-            // Encabezado Corporativo
-            var headerPanel = new Panel
+            var headerPanel = UITheme.CreateModuleHeader(
+                "Servicios de Taller y Severidades de Daño",
+                "Configura los servicios preventivos/correctivos, intervalos en horas y las reglas de penalización por daños.",
+                badgeText: "Catálogo Técnico");
+
+            var readOnlyBanner = UITheme.CreateReadOnlyNoticeBanner();
+
+            var bodyWrap = new Panel
             {
-                Dock = DockStyle.Top,
-                Height = 60,
-                BackColor = GridViewStyler.CorporateDarkNavy,
-                Padding = new Padding(20, 10, 20, 10)
+                Dock = DockStyle.Fill,
+                Padding = new Padding(16, 10, 16, 14),
+                BackColor = UITheme.CanvasBg
             };
 
-            var lblTitle = new Label
-            {
-                Text = "Catálogos de Taller e Inspección Técnica de Maquinaria",
-                ForeColor = Color.White,
-                Font = new Font("Segoe UI", 13.5f, FontStyle.Bold),
-                AutoSize = true,
-                Location = new Point(16, 8)
-            };
-
-            var lblSubtitle = new Label
-            {
-                Text = "Configuración de servicios preventivos/correctivos, intervalos en horas, mano de obra y penalizaciones por daño",
-                ForeColor = Color.FromArgb(200, 215, 235),
-                Font = new Font("Segoe UI", 8.75f, FontStyle.Regular),
-                AutoSize = true,
-                Location = new Point(18, 33)
-            };
-
-            headerPanel.Controls.Add(lblTitle);
-            headerPanel.Controls.Add(lblSubtitle);
-
-            // TabControl de 2 pestañas
             var tabControl = new TabControl
             {
                 Dock = DockStyle.Fill,
-                Padding = new Point(12, 6),
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold)
+                Padding = new Point(14, 6),
+                Font = UITheme.FontCardTitle
             };
 
-            // PESTAÑA 1: Tipos de Mantenimiento
-            var tabMaint = new TabPage("Tipos de Mantenimiento Preventivo y Correctivo")
+            var tabMaint = new TabPage("Tipos de Mantenimiento")
             {
-                BackColor = GridViewStyler.CorporateSurfaceLight,
-                Padding = new Padding(10)
+                BackColor = UITheme.CanvasBg,
+                Padding = new Padding(8)
             };
             BuildMaintenanceTypeTab(tabMaint);
 
-            // PESTAÑA 2: Severidades de Daño
-            var tabSeverity = new TabPage("Niveles de Severidad de Daños y Penalizaciones")
+            var tabSeverity = new TabPage("Severidades de Daño y Penalizaciones")
             {
-                BackColor = GridViewStyler.CorporateSurfaceLight,
-                Padding = new Padding(10)
+                BackColor = UITheme.CanvasBg,
+                Padding = new Padding(8)
             };
             BuildSeverityLevelTab(tabSeverity);
 
             tabControl.TabPages.Add(tabMaint);
             tabControl.TabPages.Add(tabSeverity);
 
-            Controls.Add(tabControl);
+            bodyWrap.Controls.Add(tabControl);
+
+            Controls.Add(bodyWrap);
+            if (readOnlyBanner != null) Controls.Add(readOnlyBanner);
             Controls.Add(headerPanel);
         }
 
         private void BuildMaintenanceTypeTab(TabPage page)
         {
-            var split = new SplitContainer
-            {
-                Dock = DockStyle.Fill,
-                Orientation = Orientation.Vertical,
-                SplitterDistance = 620,
-                FixedPanel = FixedPanel.Panel2
-            };
+            var split = UITheme.CreateSplitContainer(
+                Orientation.Vertical,
+                initialDistance: 740,
+                fixedPanel: FixedPanel.Panel2,
+                fixedPanel2Size: 410);
 
-            // Grilla
+            var listCard = UITheme.CreateCard("Catálogo de Servicios de Taller", out var leftBody, bodyPadding: new Padding(12, 8, 12, 0));
+
+            var topBar = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                Height = 40,
+                FlowDirection = FlowDirection.RightToLeft,
+                Padding = new Padding(0, 2, 0, 4)
+            };
+            _btnMaintExportCsv = UITheme.CreateSecondaryButton("Exportar CSV", 116, 30);
+            _btnMaintExportCsv.Click += (_, _) => GridViewStyler.ExportDataGridViewToCsv(_dgvMaintenanceTypes, "Tipos_Mantenimiento.csv");
+            topBar.Controls.Add(_btnMaintExportCsv);
+
             _dgvMaintenanceTypes = new DataGridView { Dock = DockStyle.Fill };
             GridViewStyler.ApplyCorporateStyle(_dgvMaintenanceTypes, readOnly: true);
             _dgvMaintenanceTypes.SelectionChanged += DgvMaintenanceTypes_SelectionChanged;
-            split.Panel1.Controls.Add(_dgvMaintenanceTypes);
 
-            // Panel Detalle
-            var rightPanel = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(8, 0, 0, 0) };
+            var footer = UITheme.CreateGridFooter(out _lblMaintCount);
 
-            var grp = new GroupBox
-            {
-                Text = "Detalle del Servicio de Taller",
-                Dock = DockStyle.Top,
-                Height = 360,
-                Font = new Font("Segoe UI", 9.25f, FontStyle.Bold),
-                Padding = new Padding(10)
-            };
+            leftBody.Controls.Add(_dgvMaintenanceTypes);
+            leftBody.Controls.Add(footer);
+            leftBody.Controls.Add(topBar);
+            split.Panel1.Controls.Add(listCard);
+
+            // Editor derecho
+            var editorCard = UITheme.CreateCard(
+                "Detalle del Servicio",
+                out var rightBody,
+                subtitle: "Activa 'Preventivo' para habilitar el intervalo por horómetro (h).",
+                accentColor: UITheme.Primary,
+                bodyPadding: new Padding(14, 10, 14, 14));
+
+            var rightScroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = UITheme.CardBg };
+            _maintModeBanner = UITheme.CreateEditorModeBanner(out _lblMaintMode);
 
             var layout = new TableLayoutPanel
             {
-                Dock = DockStyle.Fill,
+                Dock = DockStyle.Top,
+                Height = 304,
                 ColumnCount = 2,
-                RowCount = 7,
-                Padding = new Padding(4)
+                RowCount = 8,
+                Padding = new Padding(0, 10, 0, 6)
             };
-            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 42f));
-            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 58f));
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 152f));
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            for (int r = 0; r < 8; r++)
+                layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 36f));
 
-            var lblId = new Label { Text = "ID Servicio:", AutoSize = true, Anchor = AnchorStyles.Left, Font = new Font("Segoe UI", 9f) };
-            _txtMaintId = new TextBox { ReadOnly = true, BackColor = Color.FromArgb(235, 238, 242), Dock = DockStyle.Fill };
+            _txtMaintId = new TextBox { ReadOnly = true, BackColor = UITheme.ReadOnlyBg, Dock = DockStyle.Fill, PlaceholderText = "Automático" };
+            _txtMaintTypeCode = new TextBox { MaxLength = 20, Dock = DockStyle.Fill, CharacterCasing = CharacterCasing.Upper, PlaceholderText = "Ej. PREV-250H" };
+            _txtMaintTypeName = new TextBox { MaxLength = 80, Dock = DockStyle.Fill, PlaceholderText = "Ej. Servicio preventivo 250 h" };
+            _chkIsPreventive = new CheckBox
+            {
+                Text = "Es mantenimiento preventivo",
+                AutoSize = true,
+                Anchor = AnchorStyles.Left,
+                Font = UITheme.FontBody,
+                ForeColor = UITheme.TextPrimary
+            };
+            _chkIsPreventive.CheckedChanged += (_, _) => _nudStandardIntervalHours.Enabled = _chkIsPreventive.Checked;
 
-            var lblCode = new Label { Text = "Código Tipo *:", AutoSize = true, Anchor = AnchorStyles.Left, Font = new Font("Segoe UI", 9f) };
-            _txtMaintTypeCode = new TextBox { MaxLength = 20, Dock = DockStyle.Fill };
-
-            var lblName = new Label { Text = "Nombre Servicio *:", AutoSize = true, Anchor = AnchorStyles.Left, Font = new Font("Segoe UI", 9f) };
-            _txtMaintTypeName = new TextBox { MaxLength = 80, Dock = DockStyle.Fill };
-
-            _chkIsPreventive = new CheckBox { Text = "Es Mantenimiento Preventivo", AutoSize = true, Dock = DockStyle.Fill, Font = new Font("Segoe UI", 8.75f) };
-
-            var lblInterval = new Label { Text = "Intervalo Horómetro (h):", AutoSize = true, Anchor = AnchorStyles.Left, Font = new Font("Segoe UI", 8.75f) };
-            _nudStandardIntervalHours = new NumericUpDown { DecimalPlaces = 2, Maximum = 10000m, Value = 250.00m, Dock = DockStyle.Fill };
-
-            var lblDuration = new Label { Text = "Duración Estimada (h) *:", AutoSize = true, Anchor = AnchorStyles.Left, Font = new Font("Segoe UI", 8.75f) };
+            _nudStandardIntervalHours = new NumericUpDown { DecimalPlaces = 2, Maximum = 10000m, Value = 250.00m, Dock = DockStyle.Fill, Enabled = false };
             _nudEstimatedDurationHours = new NumericUpDown { DecimalPlaces = 2, Maximum = 500m, Minimum = 0.5m, Value = 4.00m, Dock = DockStyle.Fill };
+            _nudBaseLaborCost = new NumericUpDown { DecimalPlaces = 2, Maximum = 1000000m, Increment = 100m, ThousandsSeparator = true, Value = 1200.00m, Dock = DockStyle.Fill };
+            _chkMaintIsActive = new CheckBox
+            {
+                Text = "Servicio activo en taller",
+                AutoSize = true,
+                Checked = true,
+                Anchor = AnchorStyles.Left,
+                Font = UITheme.FontBody,
+                ForeColor = UITheme.TextPrimary
+            };
 
-            var lblLabor = new Label { Text = "Mano de Obra Base ($):", AutoSize = true, Anchor = AnchorStyles.Left, Font = new Font("Segoe UI", 8.75f) };
-            _nudBaseLaborCost = new NumericUpDown { DecimalPlaces = 2, Maximum = 1000000m, Value = 1200.00m, Dock = DockStyle.Fill };
-
-            _chkMaintIsActive = new CheckBox { Text = "Tipo Activo en Taller", AutoSize = true, Checked = true, Dock = DockStyle.Fill, Font = new Font("Segoe UI", 8.75f) };
-
-            layout.Controls.Add(lblId, 0, 0);
+            layout.Controls.Add(UITheme.CreateFieldLabel("ID Servicio:"), 0, 0);
             layout.Controls.Add(_txtMaintId, 1, 0);
-            layout.Controls.Add(lblCode, 0, 1);
+            layout.Controls.Add(UITheme.CreateFieldLabel("Código", required: true), 0, 1);
             layout.Controls.Add(_txtMaintTypeCode, 1, 1);
-            layout.Controls.Add(lblName, 0, 2);
+            layout.Controls.Add(UITheme.CreateFieldLabel("Nombre", required: true), 0, 2);
             layout.Controls.Add(_txtMaintTypeName, 1, 2);
             layout.Controls.Add(_chkIsPreventive, 1, 3);
-            layout.Controls.Add(lblInterval, 0, 4);
+            layout.Controls.Add(UITheme.CreateFieldLabel("Intervalo horóm. (h):"), 0, 4);
             layout.Controls.Add(_nudStandardIntervalHours, 1, 4);
-            layout.Controls.Add(lblDuration, 0, 5);
+            layout.Controls.Add(UITheme.CreateFieldLabel("Duración est. (h)", required: true), 0, 5);
             layout.Controls.Add(_nudEstimatedDurationHours, 1, 5);
-            layout.Controls.Add(lblLabor, 0, 6);
+            layout.Controls.Add(UITheme.CreateFieldLabel("Mano de obra ($):"), 0, 6);
             layout.Controls.Add(_nudBaseLaborCost, 1, 6);
+            layout.Controls.Add(_chkMaintIsActive, 1, 7);
 
-            grp.Controls.Add(layout);
+            _btnMaintNew = UITheme.CreateSecondaryButton("+ Nuevo Servicio", 140, 36);
+            _btnMaintNew.Click += (_, _) => ClearMaintenanceEditor();
 
-            // Botones
-            var actionPanel = new FlowLayoutPanel
-            {
-                Dock = DockStyle.Top,
-                Height = 135,
-                FlowDirection = FlowDirection.TopDown,
-                WrapContents = false,
-                Padding = new Padding(0, 10, 0, 0)
-            };
-
-            _btnMaintNew = GridViewStyler.CreateActionButton("Nuevo / Limpiar", GridViewStyler.CorporatePrimaryBlue, 340, 30);
-            _btnMaintNew.Click += (s, e) => ClearMaintenanceEditor();
-
-            _btnMaintSave = GridViewStyler.CreateActionButton("Guardar Tipo Mantenimiento", GridViewStyler.CorporateSuccessGreen, 340, 32);
+            _btnMaintSave = UITheme.CreateSuccessButton("Guardar Servicio", 140, 36);
             _btnMaintSave.Click += BtnMaintSave_Click;
 
-            _btnMaintDelete = GridViewStyler.CreateActionButton("Eliminar Tipo Mantenimiento", GridViewStyler.CorporateDangerRed, 340, 30);
+            _btnMaintDelete = UITheme.CreateDangerButton("Eliminar Servicio", 140, 36, _toolTip, "Sólo disponible para Administradores");
             _btnMaintDelete.Click += BtnMaintDelete_Click;
 
-            _btnMaintExportCsv = GridViewStyler.CreateActionButton("Exportar CSV", GridViewStyler.CorporateDarkNavy, 340, 30);
-            _btnMaintExportCsv.Click += (s, e) => GridViewStyler.ExportDataGridViewToCsv(_dgvMaintenanceTypes, "Tipos_Mantenimiento.csv");
+            var actions = UITheme.CreateActionGrid(2, _btnMaintNew, _btnMaintSave, _btnMaintDelete);
 
-            actionPanel.Controls.Add(_btnMaintNew);
-            actionPanel.Controls.Add(_btnMaintSave);
-            actionPanel.Controls.Add(_btnMaintDelete);
-            actionPanel.Controls.Add(_btnMaintExportCsv);
+            rightScroll.Controls.Add(actions);
+            rightScroll.Controls.Add(layout);
+            rightScroll.Controls.Add(_maintModeBanner);
+            rightBody.Controls.Add(rightScroll);
 
-            rightPanel.Controls.Add(actionPanel);
-            rightPanel.Controls.Add(grp);
-            split.Panel2.Controls.Add(rightPanel);
-
+            split.Panel2.Controls.Add(editorCard);
             page.Controls.Add(split);
         }
 
         private void BuildSeverityLevelTab(TabPage page)
         {
-            var split = new SplitContainer
-            {
-                Dock = DockStyle.Fill,
-                Orientation = Orientation.Vertical,
-                SplitterDistance = 620,
-                FixedPanel = FixedPanel.Panel2
-            };
+            var split = UITheme.CreateSplitContainer(
+                Orientation.Vertical,
+                initialDistance: 740,
+                fixedPanel: FixedPanel.Panel2,
+                fixedPanel2Size: 410);
 
-            // Grilla
+            var listCard = UITheme.CreateCard("Catálogo de Severidades de Daño", out var leftBody, bodyPadding: new Padding(12, 8, 12, 0));
+
+            var topBar = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                Height = 40,
+                FlowDirection = FlowDirection.RightToLeft,
+                Padding = new Padding(0, 2, 0, 4)
+            };
+            _btnSeverityExportCsv = UITheme.CreateSecondaryButton("Exportar CSV", 116, 30);
+            _btnSeverityExportCsv.Click += (_, _) => GridViewStyler.ExportDataGridViewToCsv(_dgvSeverityLevels, "Severidades_Daños.csv");
+            topBar.Controls.Add(_btnSeverityExportCsv);
+
             _dgvSeverityLevels = new DataGridView { Dock = DockStyle.Fill };
             GridViewStyler.ApplyCorporateStyle(_dgvSeverityLevels, readOnly: true);
             _dgvSeverityLevels.SelectionChanged += DgvSeverityLevels_SelectionChanged;
-            split.Panel1.Controls.Add(_dgvSeverityLevels);
 
-            // Panel Detalle
-            var rightPanel = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(8, 0, 0, 0) };
+            var footer = UITheme.CreateGridFooter(out _lblSeverityCount);
 
-            var grp = new GroupBox
-            {
-                Text = "Detalle del Nivel de Severidad",
-                Dock = DockStyle.Top,
-                Height = 350,
-                Font = new Font("Segoe UI", 9.25f, FontStyle.Bold),
-                Padding = new Padding(10)
-            };
+            leftBody.Controls.Add(_dgvSeverityLevels);
+            leftBody.Controls.Add(footer);
+            leftBody.Controls.Add(topBar);
+            split.Panel1.Controls.Add(listCard);
+
+            // Editor derecho
+            var editorCard = UITheme.CreateCard(
+                "Reglas de Severidad y Penalización",
+                out var rightBody,
+                subtitle: "Define el recargo aplicado durante la inspección de retorno de equipo.",
+                accentColor: UITheme.WarningAccent,
+                bodyPadding: new Padding(14, 10, 14, 14));
+
+            var rightScroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = UITheme.CardBg };
+            _severityModeBanner = UITheme.CreateEditorModeBanner(out _lblSeverityMode);
 
             var layout = new TableLayoutPanel
             {
-                Dock = DockStyle.Fill,
+                Dock = DockStyle.Top,
+                Height = 294,
                 ColumnCount = 2,
-                RowCount = 7,
-                Padding = new Padding(4)
+                RowCount = 8,
+                Padding = new Padding(0, 10, 0, 6)
             };
-            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 42f));
-            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 58f));
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 148f));
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            for (int r = 0; r < 8; r++)
+                layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 34f));
 
-            var lblId = new Label { Text = "ID Severidad:", AutoSize = true, Anchor = AnchorStyles.Left, Font = new Font("Segoe UI", 9f) };
-            _txtSeverityId = new TextBox { ReadOnly = true, BackColor = Color.FromArgb(235, 238, 242), Dock = DockStyle.Fill };
-
-            var lblCode = new Label { Text = "Código *:", AutoSize = true, Anchor = AnchorStyles.Left, Font = new Font("Segoe UI", 9f) };
-            _txtSeverityCode = new TextBox { MaxLength = 20, Dock = DockStyle.Fill };
-
-            var lblName = new Label { Text = "Nombre Nivel *:", AutoSize = true, Anchor = AnchorStyles.Left, Font = new Font("Segoe UI", 9f) };
-            _txtSeverityName = new TextBox { MaxLength = 60, Dock = DockStyle.Fill };
-
-            var lblPct = new Label { Text = "Recargo Porcentual (%):", AutoSize = true, Anchor = AnchorStyles.Left, Font = new Font("Segoe UI", 8.75f) };
+            _txtSeverityId = new TextBox { ReadOnly = true, BackColor = UITheme.ReadOnlyBg, Dock = DockStyle.Fill, PlaceholderText = "Automático" };
+            _txtSeverityCode = new TextBox { MaxLength = 20, Dock = DockStyle.Fill, CharacterCasing = CharacterCasing.Upper, PlaceholderText = "Ej. HOSE_BURST" };
+            _txtSeverityName = new TextBox { MaxLength = 60, Dock = DockStyle.Fill, PlaceholderText = "Ej. Fuga hidráulica crítica" };
             _nudSurchargePercentage = new NumericUpDown { DecimalPlaces = 2, Maximum = 100m, Value = 10.00m, Dock = DockStyle.Fill };
+            _nudSurchargePercentage.ValueChanged += (_, _) => UpdatePenaltyPreview();
 
-            var lblFee = new Label { Text = "Cargo Fijo Base ($):", AutoSize = true, Anchor = AnchorStyles.Left, Font = new Font("Segoe UI", 8.75f) };
-            _nudFixedPenaltyFee = new NumericUpDown { DecimalPlaces = 2, Maximum = 500000m, Value = 0.00m, Dock = DockStyle.Fill };
+            _nudFixedPenaltyFee = new NumericUpDown { DecimalPlaces = 2, Maximum = 500000m, Increment = 250m, ThousandsSeparator = true, Value = 0.00m, Dock = DockStyle.Fill };
+            _nudFixedPenaltyFee.ValueChanged += (_, _) => UpdatePenaltyPreview();
 
-            _chkRequiresImmediateMaint = new CheckBox { Text = "Requiere Taller Inmediato", AutoSize = true, Dock = DockStyle.Fill, Font = new Font("Segoe UI", 8.75f) };
-            _chkBlocksAvailability = new CheckBox { Text = "Bloquea Disponibilidad (Patio)", AutoSize = true, Dock = DockStyle.Fill, Font = new Font("Segoe UI", 8.75f) };
-            _chkSeverityIsActive = new CheckBox { Text = "Severidad Activa", AutoSize = true, Checked = true, Dock = DockStyle.Fill, Font = new Font("Segoe UI", 8.75f) };
+            _chkRequiresImmediateMaint = new CheckBox { Text = "Enviar automáticamente a taller", AutoSize = true, Anchor = AnchorStyles.Left, Font = UITheme.FontBody };
+            _chkBlocksAvailability = new CheckBox { Text = "Bloquear disponibilidad en patio", AutoSize = true, Anchor = AnchorStyles.Left, Font = UITheme.FontBody };
+            _chkSeverityIsActive = new CheckBox { Text = "Severidad activa en inspecciones", AutoSize = true, Checked = true, Anchor = AnchorStyles.Left, Font = UITheme.FontBody };
 
-            layout.Controls.Add(lblId, 0, 0);
+            layout.Controls.Add(UITheme.CreateFieldLabel("ID Severidad:"), 0, 0);
             layout.Controls.Add(_txtSeverityId, 1, 0);
-            layout.Controls.Add(lblCode, 0, 1);
+            layout.Controls.Add(UITheme.CreateFieldLabel("Código", required: true), 0, 1);
             layout.Controls.Add(_txtSeverityCode, 1, 1);
-            layout.Controls.Add(lblName, 0, 2);
+            layout.Controls.Add(UITheme.CreateFieldLabel("Nombre", required: true), 0, 2);
             layout.Controls.Add(_txtSeverityName, 1, 2);
-            layout.Controls.Add(lblPct, 0, 3);
+            layout.Controls.Add(UITheme.CreateFieldLabel("Recargo (%):"), 0, 3);
             layout.Controls.Add(_nudSurchargePercentage, 1, 3);
-            layout.Controls.Add(lblFee, 0, 4);
+            layout.Controls.Add(UITheme.CreateFieldLabel("Cargo fijo ($):"), 0, 4);
             layout.Controls.Add(_nudFixedPenaltyFee, 1, 4);
             layout.Controls.Add(_chkRequiresImmediateMaint, 1, 5);
             layout.Controls.Add(_chkBlocksAvailability, 1, 6);
+            layout.Controls.Add(_chkSeverityIsActive, 1, 7);
 
-            grp.Controls.Add(layout);
+            // Simulador rápido de penalización
+            var previewBanner = UITheme.CreateBanner(
+                "Simulación sobre daño de $10,000 MXN: —",
+                BannerKind.Neutral,
+                out _lblPenaltyPreview,
+                height: 44);
 
-            // Botones
-            var actionPanel = new FlowLayoutPanel
-            {
-                Dock = DockStyle.Top,
-                Height = 135,
-                FlowDirection = FlowDirection.TopDown,
-                WrapContents = false,
-                Padding = new Padding(0, 10, 0, 0)
-            };
+            _btnSeverityNew = UITheme.CreateSecondaryButton("+ Nuevo Nivel", 140, 36);
+            _btnSeverityNew.Click += (_, _) => ClearSeverityEditor();
 
-            _btnSeverityNew = GridViewStyler.CreateActionButton("Nuevo / Limpiar", GridViewStyler.CorporatePrimaryBlue, 340, 30);
-            _btnSeverityNew.Click += (s, e) => ClearSeverityEditor();
-
-            _btnSeveritySave = GridViewStyler.CreateActionButton("Guardar Nivel Severidad", GridViewStyler.CorporateSuccessGreen, 340, 32);
+            _btnSeveritySave = UITheme.CreateSuccessButton("Guardar Nivel", 140, 36);
             _btnSeveritySave.Click += BtnSeveritySave_Click;
 
-            _btnSeverityDelete = GridViewStyler.CreateActionButton("Eliminar Nivel Severidad", GridViewStyler.CorporateDangerRed, 340, 30);
+            _btnSeverityDelete = UITheme.CreateDangerButton("Eliminar Nivel", 140, 36, _toolTip, "Sólo disponible para Administradores");
             _btnSeverityDelete.Click += BtnSeverityDelete_Click;
 
-            _btnSeverityExportCsv = GridViewStyler.CreateActionButton("Exportar CSV", GridViewStyler.CorporateDarkNavy, 340, 30);
-            _btnSeverityExportCsv.Click += (s, e) => GridViewStyler.ExportDataGridViewToCsv(_dgvSeverityLevels, "Severidades_Daños.csv");
+            var actions = UITheme.CreateActionGrid(2, _btnSeverityNew, _btnSeveritySave, _btnSeverityDelete);
 
-            actionPanel.Controls.Add(_btnSeverityNew);
-            actionPanel.Controls.Add(_btnSeveritySave);
-            actionPanel.Controls.Add(_btnSeverityDelete);
-            actionPanel.Controls.Add(_btnSeverityExportCsv);
+            rightScroll.Controls.Add(actions);
+            rightScroll.Controls.Add(previewBanner);
+            rightScroll.Controls.Add(layout);
+            rightScroll.Controls.Add(_severityModeBanner);
+            rightBody.Controls.Add(rightScroll);
 
-            rightPanel.Controls.Add(actionPanel);
-            rightPanel.Controls.Add(grp);
-            split.Panel2.Controls.Add(rightPanel);
-
+            split.Panel2.Controls.Add(editorCard);
             page.Controls.Add(split);
+        }
+
+        private void UpdatePenaltyPreview()
+        {
+            if (_lblPenaltyPreview == null) return;
+            const decimal sampleRepair = 10000m;
+            decimal total = _nudFixedPenaltyFee.Value + Math.Round(sampleRepair * (1m + _nudSurchargePercentage.Value / 100m), 2);
+            _lblPenaltyPreview.Text = $"Ejemplo: en reparación de $10,000 MXN el cobro total sería {MetricUnitFormatter.FormatCurrency(total)}.";
         }
 
         private void ApplyPermissions()
         {
             PermissionGuardService.ApplyCrudPermissions(_btnMaintSave, _btnMaintDelete);
             PermissionGuardService.ApplyCrudPermissions(_btnSeveritySave, _btnSeverityDelete);
+            _btnMaintNew.Enabled = _btnMaintSave.Enabled;
+            _btnSeverityNew.Enabled = _btnSeveritySave.Enabled;
         }
 
         private void LoadMaintenanceTypes()
@@ -355,14 +369,16 @@ namespace MachineryRentalSystem.Forms.Catalogs
                 var table = _catalogRepo.GetMaintenanceTypes(false);
                 _dgvMaintenanceTypes.DataSource = table;
 
-                if (_dgvMaintenanceTypes.Columns.Contains("MaintenanceTypeId")) _dgvMaintenanceTypes.Columns["MaintenanceTypeId"].HeaderText = "ID";
-                if (_dgvMaintenanceTypes.Columns.Contains("TypeCode")) _dgvMaintenanceTypes.Columns["TypeCode"].HeaderText = "Código";
-                if (_dgvMaintenanceTypes.Columns.Contains("TypeName")) _dgvMaintenanceTypes.Columns["TypeName"].HeaderText = "Tipo Mantenimiento";
-                if (_dgvMaintenanceTypes.Columns.Contains("IsPreventive")) _dgvMaintenanceTypes.Columns["IsPreventive"].HeaderText = "Preventivo";
-                if (_dgvMaintenanceTypes.Columns.Contains("StandardIntervalHours")) _dgvMaintenanceTypes.Columns["StandardIntervalHours"].HeaderText = "Intervalo (h)";
-                if (_dgvMaintenanceTypes.Columns.Contains("EstimatedDurationHours")) _dgvMaintenanceTypes.Columns["EstimatedDurationHours"].HeaderText = "Duración (h)";
-                if (_dgvMaintenanceTypes.Columns.Contains("BaseLaborCost")) _dgvMaintenanceTypes.Columns["BaseLaborCost"].HeaderText = "Mano de Obra ($)";
-                if (_dgvMaintenanceTypes.Columns.Contains("IsActive")) _dgvMaintenanceTypes.Columns["IsActive"].HeaderText = "Activo";
+                GridViewStyler.FormatColumn(_dgvMaintenanceTypes, "MaintenanceTypeId", "ID", fillWeight: 38f);
+                GridViewStyler.FormatColumn(_dgvMaintenanceTypes, "TypeCode", "Código", fillWeight: 82f);
+                GridViewStyler.FormatColumn(_dgvMaintenanceTypes, "TypeName", "Servicio", fillWeight: 145f);
+                GridViewStyler.FormatColumn(_dgvMaintenanceTypes, "IsPreventive", "Preventivo", fillWeight: 70f);
+                GridViewStyler.FormatColumn(_dgvMaintenanceTypes, "StandardIntervalHours", "Intervalo (h)", "N1", alignRight: true, fillWeight: 82f);
+                GridViewStyler.FormatColumn(_dgvMaintenanceTypes, "EstimatedDurationHours", "Duración (h)", "N1", alignRight: true, fillWeight: 78f);
+                GridViewStyler.FormatColumn(_dgvMaintenanceTypes, "BaseLaborCost", "Mano Obra", "C2", alignRight: true, fillWeight: 90f);
+                GridViewStyler.FormatColumn(_dgvMaintenanceTypes, "IsActive", "Activo", fillWeight: 55f);
+
+                UITheme.UpdateGridCount(_lblMaintCount, table.Rows.Count, "servicio de taller", "servicios de taller");
 
                 if (table.Rows.Count > 0)
                 {
@@ -378,20 +394,23 @@ namespace MachineryRentalSystem.Forms.Catalogs
 
         private void DgvMaintenanceTypes_SelectionChanged(object? sender, EventArgs e)
         {
-            if (_dgvMaintenanceTypes.CurrentRow == null || _dgvMaintenanceTypes.CurrentRow.DataBoundItem == null)
-                return;
-
-            if (_dgvMaintenanceTypes.CurrentRow.DataBoundItem is DataRowView rowView)
+            if (_dgvMaintenanceTypes.CurrentRow?.DataBoundItem is DataRowView rowView)
             {
                 var row = rowView.Row;
+                string code = row["TypeCode"].ToString() ?? string.Empty;
+                string name = row["TypeName"].ToString() ?? string.Empty;
+
                 _txtMaintId.Text = row["MaintenanceTypeId"].ToString();
-                _txtMaintTypeCode.Text = row["TypeCode"].ToString();
-                _txtMaintTypeName.Text = row["TypeName"].ToString();
+                _txtMaintTypeCode.Text = code;
+                _txtMaintTypeName.Text = name;
                 _chkIsPreventive.Checked = row["IsPreventive"] != DBNull.Value && Convert.ToBoolean(row["IsPreventive"]);
                 _nudStandardIntervalHours.Value = row["StandardIntervalHours"] != DBNull.Value ? Convert.ToDecimal(row["StandardIntervalHours"]) : 0m;
-                _nudEstimatedDurationHours.Value = row["EstimatedDurationHours"] != DBNull.Value ? Convert.ToDecimal(row["EstimatedDurationHours"]) : 1.00m;
+                _nudStandardIntervalHours.Enabled = _chkIsPreventive.Checked;
+                _nudEstimatedDurationHours.Value = row["EstimatedDurationHours"] != DBNull.Value ? Math.Max(0.5m, Convert.ToDecimal(row["EstimatedDurationHours"])) : 1.00m;
                 _nudBaseLaborCost.Value = row["BaseLaborCost"] != DBNull.Value ? Convert.ToDecimal(row["BaseLaborCost"]) : 0m;
                 _chkMaintIsActive.Checked = row["IsActive"] != DBNull.Value && Convert.ToBoolean(row["IsActive"]);
+
+                UITheme.SetEditorMode(_maintModeBanner, _lblMaintMode, isNew: false, $"{code} · {name}");
             }
         }
 
@@ -400,11 +419,13 @@ namespace MachineryRentalSystem.Forms.Catalogs
             _txtMaintId.Text = string.Empty;
             _txtMaintTypeCode.Text = string.Empty;
             _txtMaintTypeName.Text = string.Empty;
-            _chkIsPreventive.Checked = false;
+            _chkIsPreventive.Checked = true;
             _nudStandardIntervalHours.Value = 250m;
+            _nudStandardIntervalHours.Enabled = true;
             _nudEstimatedDurationHours.Value = 4.00m;
             _nudBaseLaborCost.Value = 1200.00m;
             _chkMaintIsActive.Checked = true;
+            UITheme.SetEditorMode(_maintModeBanner, _lblMaintMode, isNew: true);
             _txtMaintTypeCode.Focus();
         }
 
@@ -414,12 +435,14 @@ namespace MachineryRentalSystem.Forms.Catalogs
             {
                 if (!ValidationHelper.IsNotEmpty(_txtMaintTypeCode.Text))
                 {
-                    ErrorHandler.ShowWarning("El código de tipo de mantenimiento es obligatorio.");
+                    ErrorHandler.ShowWarning("Ingresa el código del tipo de mantenimiento.", "Campo Obligatorio");
+                    _txtMaintTypeCode.Focus();
                     return;
                 }
                 if (!ValidationHelper.IsNotEmpty(_txtMaintTypeName.Text))
                 {
-                    ErrorHandler.ShowWarning("El nombre del servicio de mantenimiento es obligatorio.");
+                    ErrorHandler.ShowWarning("Ingresa el nombre del servicio de taller.", "Campo Obligatorio");
+                    _txtMaintTypeName.Focus();
                     return;
                 }
 
@@ -437,7 +460,7 @@ namespace MachineryRentalSystem.Forms.Catalogs
                 };
 
                 int savedId = _catalogRepo.SaveMaintenanceType(model);
-                ErrorHandler.ShowInfo($"Tipo de mantenimiento '{model.TypeName}' guardado exitosamente con ID {savedId}.");
+                ErrorHandler.ShowInfo($"Servicio '{model.TypeName}' guardado correctamente (ID #{savedId}).", "Servicio Guardado");
                 LoadMaintenanceTypes();
             }
             catch (Exception ex)
@@ -452,17 +475,17 @@ namespace MachineryRentalSystem.Forms.Catalogs
             {
                 if (!int.TryParse(_txtMaintId.Text, out int id) || id <= 0)
                 {
-                    ErrorHandler.ShowWarning("Seleccione un registro para eliminar.");
+                    ErrorHandler.ShowWarning("Selecciona un servicio de la lista para eliminarlo.");
                     return;
                 }
 
                 if (!PermissionGuardService.CanDeleteCatalogRecords())
                 {
-                    ErrorHandler.ShowWarning("Sólo los administradores generales pueden eliminar tipos de mantenimiento.");
+                    ErrorHandler.ShowWarning("Sólo los Administradores pueden eliminar tipos de mantenimiento.", "Permiso Restringido");
                     return;
                 }
 
-                if (ErrorHandler.ConfirmAction($"¿Eliminar definitivamente el tipo de mantenimiento '{_txtMaintTypeName.Text}'?"))
+                if (ErrorHandler.ConfirmAction($"¿Eliminar definitivamente el servicio '{_txtMaintTypeName.Text}'?"))
                 {
                     _catalogRepo.DeleteMaintenanceType(id);
                     ErrorHandler.ShowInfo("Tipo de mantenimiento eliminado.");
@@ -471,7 +494,7 @@ namespace MachineryRentalSystem.Forms.Catalogs
             }
             catch (Exception ex)
             {
-                ErrorHandler.HandleException(ex, "Eliminación de Tipo de Mantenimiento");
+                ErrorHandler.HandleException(ex, "Eliminar Tipo de Mantenimiento");
             }
         }
 
@@ -482,14 +505,16 @@ namespace MachineryRentalSystem.Forms.Catalogs
                 var table = _catalogRepo.GetDamageSeverityLevels(false);
                 _dgvSeverityLevels.DataSource = table;
 
-                if (_dgvSeverityLevels.Columns.Contains("SeverityLevelId")) _dgvSeverityLevels.Columns["SeverityLevelId"].HeaderText = "ID";
-                if (_dgvSeverityLevels.Columns.Contains("SeverityCode")) _dgvSeverityLevels.Columns["SeverityCode"].HeaderText = "Código";
-                if (_dgvSeverityLevels.Columns.Contains("SeverityName")) _dgvSeverityLevels.Columns["SeverityName"].HeaderText = "Nivel de Severidad";
-                if (_dgvSeverityLevels.Columns.Contains("SurchargePercentage")) _dgvSeverityLevels.Columns["SurchargePercentage"].HeaderText = "Recargo (%)";
-                if (_dgvSeverityLevels.Columns.Contains("FixedPenaltyFee")) _dgvSeverityLevels.Columns["FixedPenaltyFee"].HeaderText = "Cargo Fijo ($)";
-                if (_dgvSeverityLevels.Columns.Contains("RequiresImmediateMaintenance")) _dgvSeverityLevels.Columns["RequiresImmediateMaintenance"].HeaderText = "Requiere Taller";
-                if (_dgvSeverityLevels.Columns.Contains("BlocksUnitAvailability")) _dgvSeverityLevels.Columns["BlocksUnitAvailability"].HeaderText = "Bloquea Patio";
-                if (_dgvSeverityLevels.Columns.Contains("IsActive")) _dgvSeverityLevels.Columns["IsActive"].HeaderText = "Activo";
+                GridViewStyler.FormatColumn(_dgvSeverityLevels, "SeverityLevelId", "ID", fillWeight: 38f);
+                GridViewStyler.FormatColumn(_dgvSeverityLevels, "SeverityCode", "Código", fillWeight: 95f);
+                GridViewStyler.FormatColumn(_dgvSeverityLevels, "SeverityName", "Nivel de Severidad", fillWeight: 140f);
+                GridViewStyler.FormatColumn(_dgvSeverityLevels, "SurchargePercentage", "Recargo %", "N1", alignRight: true, fillWeight: 72f);
+                GridViewStyler.FormatColumn(_dgvSeverityLevels, "FixedPenaltyFee", "Cargo Fijo", "C2", alignRight: true, fillWeight: 88f);
+                GridViewStyler.FormatColumn(_dgvSeverityLevels, "RequiresImmediateMaintenance", "A Taller", fillWeight: 65f);
+                GridViewStyler.FormatColumn(_dgvSeverityLevels, "BlocksUnitAvailability", "Bloquea", fillWeight: 65f);
+                GridViewStyler.FormatColumn(_dgvSeverityLevels, "IsActive", "Activo", fillWeight: 55f);
+
+                UITheme.UpdateGridCount(_lblSeverityCount, table.Rows.Count, "nivel de severidad", "niveles de severidad");
 
                 if (table.Rows.Count > 0)
                 {
@@ -505,20 +530,23 @@ namespace MachineryRentalSystem.Forms.Catalogs
 
         private void DgvSeverityLevels_SelectionChanged(object? sender, EventArgs e)
         {
-            if (_dgvSeverityLevels.CurrentRow == null || _dgvSeverityLevels.CurrentRow.DataBoundItem == null)
-                return;
-
-            if (_dgvSeverityLevels.CurrentRow.DataBoundItem is DataRowView rowView)
+            if (_dgvSeverityLevels.CurrentRow?.DataBoundItem is DataRowView rowView)
             {
                 var row = rowView.Row;
+                string code = row["SeverityCode"].ToString() ?? string.Empty;
+                string name = row["SeverityName"].ToString() ?? string.Empty;
+
                 _txtSeverityId.Text = row["SeverityLevelId"].ToString();
-                _txtSeverityCode.Text = row["SeverityCode"].ToString();
-                _txtSeverityName.Text = row["SeverityName"].ToString();
+                _txtSeverityCode.Text = code;
+                _txtSeverityName.Text = name;
                 _nudSurchargePercentage.Value = row["SurchargePercentage"] != DBNull.Value ? Convert.ToDecimal(row["SurchargePercentage"]) : 0m;
                 _nudFixedPenaltyFee.Value = row["FixedPenaltyFee"] != DBNull.Value ? Convert.ToDecimal(row["FixedPenaltyFee"]) : 0m;
                 _chkRequiresImmediateMaint.Checked = row["RequiresImmediateMaintenance"] != DBNull.Value && Convert.ToBoolean(row["RequiresImmediateMaintenance"]);
                 _chkBlocksAvailability.Checked = row["BlocksUnitAvailability"] != DBNull.Value && Convert.ToBoolean(row["BlocksUnitAvailability"]);
                 _chkSeverityIsActive.Checked = row["IsActive"] != DBNull.Value && Convert.ToBoolean(row["IsActive"]);
+
+                UITheme.SetEditorMode(_severityModeBanner, _lblSeverityMode, isNew: false, $"{code} · {name}");
+                UpdatePenaltyPreview();
             }
         }
 
@@ -532,6 +560,8 @@ namespace MachineryRentalSystem.Forms.Catalogs
             _chkRequiresImmediateMaint.Checked = false;
             _chkBlocksAvailability.Checked = false;
             _chkSeverityIsActive.Checked = true;
+            UITheme.SetEditorMode(_severityModeBanner, _lblSeverityMode, isNew: true);
+            UpdatePenaltyPreview();
             _txtSeverityCode.Focus();
         }
 
@@ -541,12 +571,14 @@ namespace MachineryRentalSystem.Forms.Catalogs
             {
                 if (!ValidationHelper.IsNotEmpty(_txtSeverityCode.Text))
                 {
-                    ErrorHandler.ShowWarning("El código de severidad es obligatorio.");
+                    ErrorHandler.ShowWarning("Ingresa el código del nivel de severidad.", "Campo Obligatorio");
+                    _txtSeverityCode.Focus();
                     return;
                 }
                 if (!ValidationHelper.IsNotEmpty(_txtSeverityName.Text))
                 {
-                    ErrorHandler.ShowWarning("El nombre del nivel de severidad es obligatorio.");
+                    ErrorHandler.ShowWarning("Ingresa el nombre del nivel de severidad.", "Campo Obligatorio");
+                    _txtSeverityName.Focus();
                     return;
                 }
 
@@ -564,7 +596,7 @@ namespace MachineryRentalSystem.Forms.Catalogs
                 };
 
                 int savedId = _catalogRepo.SaveDamageSeverityLevel(model);
-                ErrorHandler.ShowInfo($"Nivel de severidad '{model.SeverityName}' guardado con ID {savedId}.");
+                ErrorHandler.ShowInfo($"Nivel de severidad '{model.SeverityName}' guardado correctamente (ID #{savedId}).", "Nivel Guardado");
                 LoadSeverityLevels();
             }
             catch (Exception ex)
@@ -579,17 +611,17 @@ namespace MachineryRentalSystem.Forms.Catalogs
             {
                 if (!int.TryParse(_txtSeverityId.Text, out int id) || id <= 0)
                 {
-                    ErrorHandler.ShowWarning("Seleccione un registro para eliminar.");
+                    ErrorHandler.ShowWarning("Selecciona un nivel de severidad de la lista para eliminarlo.");
                     return;
                 }
 
                 if (!PermissionGuardService.CanDeleteCatalogRecords())
                 {
-                    ErrorHandler.ShowWarning("Sólo los administradores generales pueden eliminar niveles de severidad.");
+                    ErrorHandler.ShowWarning("Sólo los Administradores pueden eliminar niveles de severidad.", "Permiso Restringido");
                     return;
                 }
 
-                if (ErrorHandler.ConfirmAction($"¿Eliminar definitivamente el nivel de daño '{_txtSeverityName.Text}'?"))
+                if (ErrorHandler.ConfirmAction($"¿Eliminar definitivamente el nivel de severidad '{_txtSeverityName.Text}'?"))
                 {
                     _catalogRepo.DeleteDamageSeverityLevel(id);
                     ErrorHandler.ShowInfo("Nivel de severidad eliminado.");
@@ -598,7 +630,7 @@ namespace MachineryRentalSystem.Forms.Catalogs
             }
             catch (Exception ex)
             {
-                ErrorHandler.HandleException(ex, "Eliminación de Nivel de Severidad");
+                ErrorHandler.HandleException(ex, "Eliminar Nivel de Severidad");
             }
         }
     }

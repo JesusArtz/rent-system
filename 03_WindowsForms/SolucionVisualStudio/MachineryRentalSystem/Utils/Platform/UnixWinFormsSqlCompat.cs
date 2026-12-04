@@ -267,7 +267,15 @@ namespace System.Drawing
         public Bitmap(int width, int height) { Width = width; Height = height; }
     }
     public sealed class Icon : IDisposable { public void Dispose() { } }
-    public sealed class Graphics : IDisposable { public void Dispose() { } }
+    public sealed class Graphics : IDisposable
+    {
+        public void DrawLine(Pen pen, int x1, int y1, int x2, int y2) { }
+        public void DrawRectangle(Pen pen, int x, int y, int width, int height) { }
+        public void DrawRectangle(Pen pen, Rectangle rect) { }
+        public void FillRectangle(Brush brush, int x, int y, int width, int height) { }
+        public void FillRectangle(Brush brush, Rectangle rect) { }
+        public void Dispose() { }
+    }
 }
 
 namespace System.Windows.Forms
@@ -292,6 +300,9 @@ namespace System.Windows.Forms
     public enum CharacterCasing { Normal, Upper, Lower }
     public enum HorizontalAlignment { Left, Right, Center }
     public enum AutoScaleMode { None, Font, Dpi, Inherit }
+    public enum AutoSizeMode { GrowOnly, GrowAndShrink }
+    public enum ToolStripItemAlignment { Left, Right }
+    public enum DataGridViewColumnSortMode { NotSortable, Automatic, Programmatic }
     public enum SizeType { AutoSize, Absolute, Percent }
     public enum TableLayoutPanelGrowStyle { FixedSize, AddRows, AddColumns }
     public enum TableLayoutPanelCellBorderStyle { None, Single, Inset, InsetDouble, Outset, OutsetDouble, OutsetPartial }
@@ -395,6 +406,7 @@ namespace System.Windows.Forms
         public Size MinimumSize { get; set; }
         public Size MaximumSize { get; set; }
         public Size ClientSize { get => Size; set => Size = value; }
+        public Rectangle ClientRectangle => new Rectangle(0, 0, Size.Width, Size.Height);
         public Point Location { get; set; }
         public int Width { get => Size.Width; set => Size = new Size(value, Size.Height); }
         public int Height { get => Size.Height; set => Size = new Size(Size.Width, value); }
@@ -418,6 +430,7 @@ namespace System.Windows.Forms
         public Cursor Cursor { get; set; } = Cursors.Default;
         public Control? Parent { get; set; }
         public ControlCollection Controls { get; }
+        protected virtual bool DoubleBuffered { get; set; }
 
         public event EventHandler? Click;
         public event EventHandler? DoubleClick;
@@ -425,6 +438,8 @@ namespace System.Windows.Forms
         public event EventHandler? Resize;
         public event EventHandler? Enter;
         public event EventHandler? Leave;
+        public event EventHandler? MouseEnter;
+        public event EventHandler? MouseLeave;
         public event KeyEventHandler? KeyDown;
         public event KeyPressEventHandler? KeyPress;
         public event PaintEventHandler? Paint;
@@ -487,6 +502,7 @@ namespace System.Windows.Forms
         public bool ControlBox { get; set; } = true;
         public bool ShowInTaskbar { get; set; } = true;
         public bool ShowIcon { get; set; } = true;
+        public bool TopLevel { get; set; } = true;
         public Icon? Icon { get; set; }
         public bool KeyPreview { get; set; }
         public bool IsMdiContainer { get; set; }
@@ -510,6 +526,7 @@ namespace System.Windows.Forms
     public class Panel : ScrollableControl
     {
         public BorderStyle BorderStyle { get; set; }
+        public AutoSizeMode AutoSizeMode { get; set; } = AutoSizeMode.GrowOnly;
     }
 
     public class GroupBox : Control
@@ -599,6 +616,7 @@ namespace System.Windows.Forms
         public ContentAlignment TextAlign { get; set; } = ContentAlignment.TopLeft;
         public BorderStyle BorderStyle { get; set; }
         public FlatStyle FlatStyle { get; set; }
+        public bool AutoEllipsis { get; set; }
     }
 
     public class LinkLabel : Label
@@ -613,6 +631,7 @@ namespace System.Windows.Forms
         public FlatButtonAppearance FlatAppearance { get; } = new();
         public ContentAlignment TextAlign { get; set; } = ContentAlignment.MiddleCenter;
         public bool UseVisualStyleBackColor { get; set; } = true;
+        public bool AutoEllipsis { get; set; }
     }
     public class FlatButtonAppearance
     {
@@ -832,7 +851,9 @@ namespace System.Windows.Forms
         public Padding Margin { get; set; }
         public object? Tag { get; set; }
         public ToolStripItemDisplayStyle DisplayStyle { get; set; } = ToolStripItemDisplayStyle.ImageAndText;
+        public ToolStripItemAlignment Alignment { get; set; } = ToolStripItemAlignment.Left;
         public ContentAlignment TextAlign { get; set; } = ContentAlignment.MiddleCenter;
+        public string? ToolTipText { get; set; }
         public event EventHandler? Click;
     }
 
@@ -913,6 +934,7 @@ namespace System.Windows.Forms
         public int DisplayIndex { get; set; }
         public Type? ValueType { get; set; }
         public DataGridViewAutoSizeColumnsMode AutoSizeMode { get; set; }
+        public DataGridViewColumnSortMode SortMode { get; set; } = DataGridViewColumnSortMode.Automatic;
     }
     public class DataGridViewTextBoxColumn : DataGridViewColumn { }
     public class DataGridViewCheckBoxColumn : DataGridViewColumn { }
