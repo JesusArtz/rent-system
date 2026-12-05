@@ -3,7 +3,7 @@
 
 > **Documento Técnico de Ingeniería de Software**  
 > **Proyecto Final Integrador — 8 Semanas**  
-> **Autor Académico:** Integrante 1 (Subagente DBA & Security Architect)  
+> **Autor Académico:** Integrante 1 (DBA & Security Architect)  
 > **Versión del Esquema:** 2.0 (Incluye 8 modificaciones evolutivas de `03_Alter_Constraints.sql`)  
 > **Total de Tablas Documentadas:** 26  
 

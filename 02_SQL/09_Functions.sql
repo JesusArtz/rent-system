@@ -6,7 +6,6 @@
 --              2. dbo.ufn_CalculateCustomerAvailableCredit (Escalar)
 --              3. dbo.ufn_GetAvailableMachineryByDateRange (Inline TVF)
 --              4. dbo.ufn_GetCustomerTierClassification (Escalar)
--- AUTOR: Subagente 1A (DBA & Schema Architect) - Integrante 1 / Integrante 3
 -- FECHA: Octubre 2026
 -- ============================================================================
 

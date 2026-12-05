@@ -3,7 +3,6 @@
 -- ARCHIVO: 02_SQL/01_CrearBase.sql
 -- DESCRIPCIÓN: Script de creación limpia e idempotente de la base de datos
 --              MachineryRentalDB y configuración de opciones de concurrencia y motor.
--- AUTOR: Subagente 1A (DBA & Schema Architect) - Integrante 1
 -- FECHA: Octubre 2026
 -- ============================================================================
 

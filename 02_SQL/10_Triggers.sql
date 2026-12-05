@@ -4,8 +4,6 @@
 -- DESCRIPCIÓN: Implementación de los 4 Triggers multi-fila basados en conjuntos
 --              (SET-BASED) para auditoría automática, historial de estados
 --              y validación de elegibilidad de maquinaria con regla anti-bloqueo.
--- TAREA: TAREA 2.5 - Sprint 2
--- AUTOR: Subagente 2B (Transactional SQL & Stored Procedures/Triggers Lead)
 -- FECHA: Octubre 2026
 -- ============================================================================
 

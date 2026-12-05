@@ -5,7 +5,6 @@
 --              completo de T-SQL (Filtros compuestos, LIKE, Fechas, Agrupaciones,
 --              HAVING, Funciones integradas, INNER/LEFT JOINs, JOIN de 5+ tablas,
 --              Subconsultas normales y correlacionadas, y operadores SET).
--- AUTOR: Subagente 1A (DBA & Schema Architect) - Integrante 1 / Integrante 2
 -- FECHA: Octubre 2026
 -- ============================================================================
 

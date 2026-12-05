@@ -2,8 +2,7 @@
 -- PROYECTO FINAL INTEGRADOR: MachineryRentalDB
 -- ARCHIVO: 02_SQL/03_Alter_Constraints.sql
 -- DESCRIPCIÓN: Implementación de los 8 cambios evolutivos del esquema mediante
---              instrucciones ALTER TABLE documentadas en la Sección 3.2.
--- AUTOR: Subagente 1A (DBA & Schema Architect) - Integrante 1
+--              instrucciones ALTER TABLE.
 -- FECHA: Octubre 2026
 -- ============================================================================
 

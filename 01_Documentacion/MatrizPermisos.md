@@ -10,7 +10,7 @@
 - **Ruta de Archivo**: `01_Documentacion/MatrizPermisos.md`
 - **Script SQL Vinculado**: `02_SQL/07_Seguridad.sql`
 - **Fecha de Emisión**: Octubre 2026
-- **Responsable Académico**: Subagente 1A (DBA & Security Architect) — Integrante 1
+- **Responsable Académico**: Integrante 1 (DBA & Security Architect)
 
 ---
 
@@ -28,7 +28,7 @@ La infraestructura de seguridad ha sido diseñada bajo tres principios rectores 
 
 ## 2. ARQUITECTURA DE ROLES Y USUARIOS PORTABLES DE PRUEBA
 
-Para asegurar portabilidad absoluta entre entornos de desarrollo, integración continua y evaluación académica (cumpliendo con la **Regla 0.4** del proyecto), la seguridad se modela mediante **Roles de Base de Datos** asociados a **Usuarios de Base de Datos sin Login** (`WITHOUT LOGIN`). Esto permite ejecutar pruebas de penetración y verificación de permisos mediante `EXECUTE AS USER = '...'` y `REVERT` sin requerir credenciales maestras del sistema operativo o logins a nivel de instancia.
+Para asegurar portabilidad absoluta entre entornos de desarrollo, integración continua y evaluación académica, la seguridad se modela mediante **Roles de Base de Datos** asociados a **Usuarios de Base de Datos sin Login** (`WITHOUT LOGIN`). Esto permite ejecutar pruebas de penetración y verificación de permisos mediante `EXECUTE AS USER = '...'` y `REVERT` sin requerir credenciales maestras del sistema operativo o logins a nivel de instancia.
 
 ### 2.1 Definición de los 4 Roles de Base de Datos
 
@@ -73,14 +73,14 @@ DENY SELECT ON dbo.Employees (PasswordHash, MonthlySalary) TO Role_Operator, Rol
 Si un usuario perteneciente a `Role_Operator` o `Role_ReadOnly` ejecuta `SELECT * FROM dbo.Employees;` o intenta proyectar `MonthlySalary`, el motor aborta la consulta inmediatamente devolviendo el error de seguridad `229` (*The SELECT permission was denied on the column 'MonthlySalary' of the object 'Employees'*).
 
 ### 3.3 Demostración Explícita de `REVOKE`
-En estricto apego a las normas pedagógicas y los requerimientos de la Sección 7 del Plan Maestro, se incluye la demostración de revocación explícita de privilegios:
+En estricto apego a las normas pedagógicas y los requerimientos de seguridad del proyecto, se incluye la demostración de revocación explícita de privilegios:
 
 ```sql
 GRANT INSERT ON dbo.AuditLogs TO Role_Operator;
 REVOKE INSERT ON dbo.AuditLogs FROM Role_Operator;
 ```
 
-### 3.4 Idempotencia y Regla 0.4 (Stubs de Procedimientos)
+### 3.4 Idempotencia (Stubs de Procedimientos)
 Para evitar que `07_Seguridad.sql` falle si es ejecutado antes de la compilación de `08_StoredProcedures.sql`, el script pre-declara stubs vacíos con `IF OBJECT_ID(...) IS NULL EXEC('CREATE PROCEDURE ... AS BEGIN RETURN 0; END');`. Al ejecutarse posteriormente `08_StoredProcedures.sql`, la instrucción `CREATE OR ALTER PROCEDURE` reemplaza la lógica manteniendo intactos todos los permisos otorgados en la matriz.
 
 ---

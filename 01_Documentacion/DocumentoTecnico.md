@@ -16,9 +16,9 @@
 
 ### 1.2 Matriz Académica de Responsabilidades de los 3 Integrantes
 
-En estricto cumplimiento de las Secciones 18 y 19 del Plan Maestro del Proyecto, los roles y alcances de defensa técnica ante el cuerpo docente se distribuyen entre los 3 integrantes del equipo:
+Los roles y alcances de defensa técnica ante el cuerpo docente se distribuyen entre los 3 integrantes del equipo:
 
-| Integrante (Defensa Académica) | Perfil Técnico Especializado | Responsabilidad Principal (Sección 18) | Responsabilidad Cruzada (Sección 18) | Artefactos Técnicos Bajo su Custodia |
+| Integrante (Defensa Académica) | Perfil Técnico Especializado | Responsabilidad Principal | Responsabilidad Cruzada | Artefactos Técnicos Bajo su Custodia |
 | :---: | :--- | :--- | :--- | :--- |
 | **Integrante 1** | **DBA & Security Architect** | Diseño físico y lógico del modelo de 26 tablas, 48 llaves foráneas (`FK_`), catálogo de constraints (`PK_`, `CK_`, `UQ_`, `DF_`), evolución mediante 8 instrucciones `ALTER TABLE`, creación de 8 vistas (`06_Vistas.sql`), arquitectura de seguridad granular RBAC (`07_Seguridad.sql`), bitácora inmutable y seguridad a nivel de columna. | Capa de infraestructura de conexión C# (`DatabaseConnectionFactory`), sesión (`SessionContext`) y guarda de autorización (`PermissionGuardService`). | `01_CrearBase.sql`, `02_CrearTablas.sql`, `03_Alter_Constraints.sql`, `06_Vistas.sql`, `07_Seguridad.sql`, `DER.md`, `MatrizPermisos.md`. |
 | **Integrante 2** | **WinForms UX & BI Engineer** | Desarrollo integral de los 19 formularios responsivos en C# Windows Forms, componentes visuales (`DataGridView`, `ComboBox`, `NumericUpDown`), validaciones de interfaz en tiempo real, CRUDs parametrizados y centro de analítica ejecutiva (`FrmReportsCenter`). | Programación de las 16 consultas avanzadas (`05_Consultas.sql`), diseño de los 5 reportes ejecutivos e integración de datos semilla de catálogos y flota. | `04_DatosDemo.sql` (Catálogos y Maestros), `05_Consultas.sql`, carpeta `Forms/`, `ReportRepository.cs`, `ManualUsuario.md`. |
@@ -286,7 +286,7 @@ El script `07_Seguridad.sql` implementa la siguiente estructura RBAC con 4 roles
         └── Políticas de Protección:
               ├── Bitácora Inmutable: DENY UPDATE, DELETE ON dbo.AuditLogs
               ├── Seguridad Columna:  DENY SELECT ON dbo.Employees (PasswordHash, MonthlySalary)
-              └── Idempotencia:       Stubs de SPs pre-declarados (Regla 0.4)
+              └── Idempotencia:       Stubs de SPs pre-declarados
 ```
 
 ### 9.2 Reglas Inmutables y Seguridad Granular
@@ -467,11 +467,11 @@ Todos los 24 casos de prueba ejecutan de forma limpia arrojando **`24 de 24 PASS
 
 ---
 
-## 15. CRONOGRAMA DE 8 SEMANAS Y MATRIZ DE RESPONSABILIDADES (SECCIONES 18 Y 19)
+## 15. CRONOGRAMA DE 8 SEMANAS Y MATRIZ DE RESPONSABILIDADES
 
 | Semana | Hito y Peso Académico | Asignación Integrante 1 (DBA & Security) | Asignación Integrante 2 (WinForms UX & BI) | Asignación Integrante 3 (Transactional SQL & QA) | Entregables Clave | Verificación de Calidad |
 | :---: | :---: | :--- | :--- | :--- | :--- | :--- |
-| **S1** | Análisis y Alcance (**5%**) | Definición de las 26 tablas en 7 grupos, actores y roles SQL. | Mapa de navegación de los 19 formularios Windows Forms. | Catálogo de 18 reglas de negocio y procesos maestro-detalle. | `PLAN_MAESTRO_PROYECTO.md`, `TASK_BACKLOG.md`. | Estructura de carpetas creada. |
+| **S1** | Análisis y Alcance (**5%**) | Definición de las 26 tablas en 7 grupos, actores y roles SQL. | Mapa de navegación de los 19 formularios Windows Forms. | Catálogo de 18 reglas de negocio y procesos maestro-detalle. | Especificación de alcance y diseño inicial. | Estructura de carpetas creada. |
 | **S2** | Modelo de Datos (**10%**) | Diagrama ER de 26 tablas y 48 FKs en estricta 3FN. | Diccionario de datos de Catálogos y Entidades Maestras. | Diccionario de Procesos, N:M, Auditoría y Configuración. | `DER.md`, `DiccionarioDatos.md`. | Validación de 26 tablas y 48 FKs. |
 | **S3** | Esquema SQL y Semilla (**10%**) | Programación de `01_CrearBase.sql`, `02_CrearTablas.sql` y `03_Alter_Constraints.sql`. | Semilla de catálogos y flota métrica en `04_DatosDemo.sql`. | Semilla de 42 contratos, inspecciones y órdenes en `04_DatosDemo.sql`. | Scripts `01`, `02`, `03` y `04`. | Ejecución limpia de `01` a `04` con `sqlcmd`. |
 | **S4** | Consultas, Vistas y Seguridad (**10%**) | Programación de `06_Vistas.sql` y `07_Seguridad.sql` (4 roles y usuarios). | Programación de filtros `WHERE`, `LIKE`, fechas y `JOIN` en `05_Consultas.sql`. | Subconsultas y operadores `SET` en `05_Consultas.sql`. | Scripts `05`, `06`, `07`, `MatrizPermisos.md`. | Pruebas `EXECUTE AS` / `REVERT`. |
@@ -482,7 +482,7 @@ Todos los 24 casos de prueba ejecutan de forma limpia arrojando **`24 de 24 PASS
 
 ---
 
-## 16. GUION RESUELTO PASO A PASO PARA LOS 16 PUNTOS DE LA DEMOSTRACIÓN Y DEFENSA FINAL ANTE EL PROFESOR (SECCIÓN 24)
+## 16. GUION RESUELTO PASO A PASO PARA LOS 16 PUNTOS DE LA DEMOSTRACIÓN Y DEFENSA FINAL ANTE EL PROFESOR
 
 Este guion describe de forma secuencial y determinista las acciones exactas, comandos de terminal, pantallas de Windows Forms y resultados esperados para responder con éxito a cada uno de los 16 puntos de evaluación durante la defensa técnica:
 
@@ -656,10 +656,10 @@ Este guion describe de forma secuencial y determinista las acciones exactas, com
 
 ---
 
-## 17. ÍNDICE DE CAPTURAS PRINCIPALES (`04_Evidencias/capturas/`) Y CONCLUSIÓN TÉCNICA FINAL (SECCIONES 20.1 Y 25)
+## 17. ÍNDICE DE CAPTURAS PRINCIPALES (`04_Evidencias/capturas/`) Y CONCLUSIÓN TÉCNICA FINAL
 
 ### 17.1 Catálogo de Evidencias Visuales en `04_Evidencias/capturas/`
-En cumplimiento de la Sección 20 y 20.1 (Punto 15: *Capturas principales*) del documento rector del proyecto final, la carpeta `04_Evidencias/capturas/` incluye las siguientes 8 capturas de alta resolución listas para defensa:
+La carpeta `04_Evidencias/capturas/` incluye las siguientes 8 capturas de alta resolución listas para defensa:
 
 | # | Archivo en `04_Evidencias/capturas/` | Módulo / Evidencia Representada |
 | :---: | :--- | :--- |
@@ -673,7 +673,7 @@ En cumplimiento de la Sección 20 y 20.1 (Punto 15: *Capturas principales*) del 
 | **8** | `08_SQL_24CasosPrueba_100PctPassed.png` | Evidencia de ejecución en consola de `02_SQL/12_Pruebas.sql` con los 24 casos de prueba aprobados (`24/24 PASSED - 100%`). |
 
 ### 17.2 Dictamen Técnico Final
-El proyecto integrador `MachineryRentalDB` / `MachineryRentalSystem` satisface con excelencia académica e industrial la totalidad de los requerimientos especificados en el Plan Maestro de 8 Semanas:
+El proyecto integrador `MachineryRentalDB` / `MachineryRentalSystem` satisface con excelencia académica e industrial la totalidad de los requerimientos especificados en el plan de trabajo de 8 semanas:
 1. **Rigor Relacional**: Modelo en Tercera Forma Normal (3FN) con 26 tablas, 48 llaves foráneas y 209 restricciones físicas explícitas.
 2. **Robustez Transaccional**: Arquitectura ACID completa con stored procedures parametrizados, funciones deterministas y triggers multi-fila basados en conjuntos.
 3. **Ciberseguridad y Auditoría**: Implementación nativa de RBAC, seguridad a nivel de columna y bitácora inmutable contra borrado o manipulación.

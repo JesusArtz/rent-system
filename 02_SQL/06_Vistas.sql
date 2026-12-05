@@ -3,8 +3,7 @@
 -- ARCHIVO: 02_SQL/06_Vistas.sql
 -- DESCRIPCIÓN: Creación de las 8 vistas del sistema (3 operativas, 2 relacionales,
 --              3 analíticas). Incluye pre-declaración de funciones para soportar
---              ejecución numérica limpia (Regla 0.4 del Plan Maestro).
--- AUTOR: Subagente 1A (DBA & Schema Architect) - Integrante 1
+--              ejecución numérica limpia.
 -- FECHA: Octubre 2026
 -- ============================================================================
 
@@ -16,7 +15,7 @@ SET XACT_ABORT ON;
 GO
 
 -- ============================================================================
--- RESOLUCIÓN DE DEPENDENCIAS: PRE-DECLARACIÓN IDEMPOTENTE DE FUNCIONES (REGLA 0.4)
+-- RESOLUCIÓN DE DEPENDENCIAS: PRE-DECLARACIÓN IDEMPOTENTE DE FUNCIONES
 -- ============================================================================
 PRINT N'Garantizando existencia de funciones requeridas por las vistas...';
 GO

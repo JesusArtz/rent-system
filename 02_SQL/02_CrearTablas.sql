@@ -3,7 +3,6 @@
 -- ARCHIVO: 02_SQL/02_CrearTablas.sql
 -- DESCRIPCIÓN: Creación de las 26 tablas en orden topológico con restricciones
 --              explícitas (26 PK_, 47 FK_, 34 CK_, 25 UQ_, 72 DF_).
--- AUTOR: Subagente 1A (DBA & Schema Architect) - Integrante 1
 -- FECHA: Octubre 2026
 -- ============================================================================
 

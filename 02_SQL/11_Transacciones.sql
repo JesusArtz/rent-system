@@ -5,8 +5,6 @@
 --              transaccionales de negocio, garantizando propiedades ACID mediante
 --              BEGIN TRY, BEGIN TRANSACTION, COMMIT TRANSACTION, CATCH,
 --              ROLLBACK TRANSACTION, SCOPE_IDENTITY() y THROW.
--- TAREA: TAREA 2.7 - Sprint 2
--- AUTOR: Subagente 1A (DBA & Schema Architect) - Integrante 1 / Integrante 3
 -- FECHA: Octubre 2026
 -- ============================================================================
 

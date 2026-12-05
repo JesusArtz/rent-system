@@ -8,8 +8,6 @@
 --              - 4 Transacciones Fallidas con ROLLBACK demostrado (CP-16 a CP-19)
 --              - 3 Pruebas de Seguridad con EXECUTE AS USER y REVERT (CP-20 a CP-22)
 --              - 2 Pruebas Multi-Fila de Triggers en Conjuntos (CP-23 a CP-24)
--- TAREA: TAREA 2.8 - Sprint 2
--- AUTOR: Subagente 1A (DBA & Schema Architect) - Integrante 1 / Integrante 3
 -- FECHA: Octubre 2026
 -- ============================================================================
 

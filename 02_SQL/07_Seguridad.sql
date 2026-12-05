@@ -5,7 +5,6 @@
 --              de datos, 4 usuarios de prueba sin login (WITHOUT LOGIN),
 --              matriz de permisos (GRANT/DENY/REVOKE), seguridad a nivel de
 --              columna, bitácora inmutable y pruebas con EXECUTE AS / REVERT.
--- AUTOR: Subagente 1A (DBA & Schema Architect) - Integrante 1
 -- FECHA: Octubre 2026
 -- ============================================================================
 
@@ -20,7 +19,7 @@ PRINT N'Iniciando configuración de seguridad en MachineryRentalDB...';
 GO
 
 -- ============================================================================
--- 1. PRE-DECLARACIÓN IDEMPOTENTE DE STUBS DE PROCEDIMIENTOS (REGLA 0.4)
+-- 1. PRE-DECLARACIÓN IDEMPOTENTE DE STUBS DE PROCEDIMIENTOS
 -- Garantiza que GRANT/DENY EXECUTE no fallen si este script se corre antes de 08
 -- ============================================================================
 IF OBJECT_ID('dbo.usp_MachineryModelUpsert', 'P') IS NULL

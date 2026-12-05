@@ -70,7 +70,7 @@ namespace MachineryRentalSystem.Data.Repositories
             }
             catch
             {
-                // Fallback con los 12 usuarios demo documentados en el Plan Maestro
+                // Fallback con los 12 usuarios demo del sistema
                 var dt = new DataTable();
                 dt.Columns.Add("EmployeeId", typeof(int));
                 dt.Columns.Add("EmployeeNumber", typeof(string));

@@ -10,7 +10,7 @@
 - **Ruta de Archivo**: `01_Documentacion/CasosPrueba.md`
 - **Script SQL Vinculado**: `02_SQL/12_Pruebas.sql`
 - **Fecha de Emisión**: Octubre 2026
-- **Responsables Académicos**: Subagente 1A (DBA & Schema Architect) — Integrante 1 / Integrante 3 (Transactional SQL & QA Lead)
+- **Responsables Académicos**: Integrante 1 (DBA & Schema Architect) / Integrante 3 (Transactional SQL & QA Lead)
 
 ---
 
@@ -21,7 +21,7 @@ El presente documento detalla la especificación formal, el diseño de casos de 
 La suite de validación fue construida bajo un enfoque riguroso de pruebas unitarias, de integración, de dominio relacional, de atomicidad transaccional (ACID), de ciberseguridad granular y de comportamiento basado en conjuntos (*Set-Based Operations*) para triggers multi-fila.
 
 ### 1.1 Objetivos de la Suite de Pruebas
-1. **Verificación de Reglas de Negocio**: Validar el 100% de cumplimiento de las 18 reglas de negocio cardinales (`RN-01` a `RN-18`) estipuladas en la Sección 4.3 del Plan Maestro del Proyecto.
+1. **Verificación de Reglas de Negocio**: Validar el 100% de cumplimiento de las 18 reglas de negocio cardinales (`RN-01` a `RN-18`) estipuladas en las especificaciones del proyecto.
 2. **Validación de Métricas Industriales**: Asegurar que toda magnitud física de la maquinaria opere estrictamente en el Sistema Métrico Decimal (`kg`, `m`, `L`, `km`, `h`), bloqueando valores anómalos o negativos.
 3. **Comprobación de Integridad Transaccional**: Demostrar que ante fallos de validación o violaciones de crédito, el motor ejecuta un `ROLLBACK` total sin generar registros fantasma en tablas maestras o de procesos.
 4. **Validación de Segregación de Privilegios**: Comprobar que las políticas RBAC y la inmutabilidad de la bitácora operen sin fisuras mediante suplantación controlada de contexto (`EXECUTE AS USER` / `REVERT`).

@@ -3,7 +3,7 @@
 
 > **Documento Técnico de Arquitectura de Datos**  
 > **Proyecto Final Integrador — 8 Semanas**  
-> **Autor Académico:** Integrante 1 (Subagente DBA & Security Architect)  
+> **Autor Académico:** Integrante 1 (DBA & Security Architect)  
 > **Base de Datos:** `MachineryRentalDB` | **Motor:** Microsoft SQL Server 2019 / 2022  
 > **Total de Tablas:** 26 | **Total de Llaves Foráneas (FK):** 48 | **Forma Normal:** 3FN Estricta  
 

@@ -5,7 +5,6 @@
 --              del sistema en estricto orden topológico, respetando integridad
 --              referencial, restricciones de dominio (CK_), unicidad (UQ_) y
 --              unidades métricas decimales (kg, m, L, km, h).
--- AUTOR: Subagente 1B (SQL Seed Data Engineer) - Integrantes 2 y 3
 -- FECHA: Octubre 2026
 -- ============================================================================
 

@@ -4,8 +4,6 @@
 -- DESCRIPCIÓN: Implementación de los 10 Stored Procedures con validaciones THROW,
 --              lógica transaccional completa (TRY/CATCH, COMMIT, ROLLBACK),
 --              cálculos métricos y matriz de permisos EXECUTE.
--- TAREA: TAREA 2.4 - Sprint 2
--- AUTOR: Subagente 2B (Transactional SQL & Stored Procedures/Triggers Lead)
 -- FECHA: Octubre 2026
 -- ============================================================================
 

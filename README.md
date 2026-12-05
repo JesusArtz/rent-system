@@ -32,8 +32,6 @@ El repositorio se encuentra organizado estrictamente en las siguientes 4 carpeta
 
 ```text
 /Users/ivandejesusmendozaolvera/Documents/taller-db-project/
-├── PLAN_MAESTRO_PROYECTO.md        -> Especificación técnica determinista
-├── TASK_BACKLOG.md                 -> Control de avance por tareas y sprints
 ├── README.md                       -> Esta guía general de instalación y uso
 ├── 01_Documentacion/               -> Artefactos técnicos y manuales
 │   ├── DocumentoTecnico.md         -> Documento técnico con las 16 secciones
