@@ -172,7 +172,7 @@ namespace MachineryRentalSystem.Forms.MasterEntities
             _btnExportEmployeesCsv = UITheme.CreateSecondaryButton("Exportar CSV", 106, 30);
             _btnExportEmployeesCsv.Dock = DockStyle.Bottom;
             _btnExportEmployeesCsv.Margin = new Padding(4, 0, 0, 4);
-            _btnExportEmployeesCsv.Click += (_, _) => GridViewStyler.ExportDataGridViewToCsv(_dgvEmployees, "Empleados_Maquinaria.csv");
+            _btnExportEmployeesCsv.Click += (_, _) => GridViewStyler.ExportDataGridViewToCsv(_dgvEmployees, "Empleados_MachineryRental.csv");
 
             filterLayout.Controls.Add(UITheme.CreateStackedField("Sucursal", _cboFilterBranch), 0, 0);
             filterLayout.Controls.Add(UITheme.CreateStackedField("Perfil de acceso", _cboFilterRole), 1, 0);
@@ -363,7 +363,7 @@ namespace MachineryRentalSystem.Forms.MasterEntities
 
             _btnExportRolesCsv = UITheme.CreateSecondaryButton("Exportar CSV", 112, 30);
             _btnExportRolesCsv.Margin = new Padding(2, 2, 0, 0);
-            _btnExportRolesCsv.Click += (_, _) => GridViewStyler.ExportDataGridViewToCsv(_dgvUserRoles, "Roles_Usuarios_Maquinaria.csv");
+            _btnExportRolesCsv.Click += (_, _) => GridViewStyler.ExportDataGridViewToCsv(_dgvUserRoles, "Roles_Usuarios_MachineryRental.csv");
 
             topSelector.Controls.AddRange(new Control[] { lblSelect, _cboRoleEmployeeSelector, _btnReloadRoles, _btnExportRolesCsv });
 
@@ -485,6 +485,7 @@ namespace MachineryRentalSystem.Forms.MasterEntities
                 UITheme.BindCombo(_cboAssignBranch, dtBranches.Copy(), "BranchName", "BranchId");
 
                 var dtBranchesFilter = dtBranches.Copy();
+                foreach (System.Data.DataColumn col in dtBranchesFilter.Columns) col.AllowDBNull = true;
                 var allRow = dtBranchesFilter.NewRow();
                 allRow["BranchId"] = 0;
                 allRow["BranchName"] = "Todas las sucursales";
@@ -506,7 +507,7 @@ namespace MachineryRentalSystem.Forms.MasterEntities
             {
                 var dtSupervisors = _employeeRepo.GetEmployees();
                 var dtSuperCopy = dtSupervisors.Copy();
-
+                foreach (System.Data.DataColumn col in dtSuperCopy.Columns) col.AllowDBNull = true;
                 var noneRow = dtSuperCopy.NewRow();
                 noneRow["EmployeeId"] = 0;
                 noneRow["FullName"] = "Sin supervisor (Nivel directivo)";

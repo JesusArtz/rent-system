@@ -24,7 +24,6 @@
 
   <ItemGroup Condition="'$(OS)' == 'Windows_NT'">
     <PackageReference Include="Microsoft.Data.SqlClient" Version="5.2.2" />
-    <PackageReference Include="System.Configuration.ConfigurationManager" Version="9.0.0" />
     <Compile Remove="Utils\Platform\UnixWinFormsSqlCompat.cs" />
   </ItemGroup>
 

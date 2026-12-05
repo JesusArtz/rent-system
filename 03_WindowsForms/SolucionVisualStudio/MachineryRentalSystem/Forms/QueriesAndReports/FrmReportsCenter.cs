@@ -269,6 +269,7 @@ namespace MachineryRentalSystem.Forms.QueriesAndReports
             try
             {
                 var dtBranches = _catalogRepo.GetBranches(true);
+                foreach (System.Data.DataColumn col in dtBranches.Columns) col.AllowDBNull = true;
                 var rowBranch = dtBranches.NewRow();
                 rowBranch["BranchId"] = 0;
                 rowBranch["BranchName"] = "Todas las sucursales";
@@ -276,6 +277,7 @@ namespace MachineryRentalSystem.Forms.QueriesAndReports
                 UITheme.BindCombo(_cboBranch, dtBranches, "BranchName", "BranchId");
 
                 var dtCategories = _catalogRepo.GetCategories(true);
+                foreach (System.Data.DataColumn col in dtCategories.Columns) col.AllowDBNull = true;
                 var rowCat = dtCategories.NewRow();
                 rowCat["CategoryId"] = 0;
                 rowCat["CategoryName"] = "Todas las categorías";

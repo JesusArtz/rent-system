@@ -350,7 +350,7 @@ namespace MachineryRentalSystem.Utils.Helpers
             return Color.FromArgb(c.A, r, g, b);
         }
 
-        public static void ExportDataGridViewToCsv(DataGridView grid, string defaultFileName = "Reporte_Maquinaria.csv")
+        public static void ExportDataGridViewToCsv(DataGridView grid, string defaultFileName = "Reporte_MachineryRental.csv")
         {
             if (grid == null || grid.Rows.Count == 0)
             {

@@ -592,6 +592,7 @@ namespace MachineryRentalSystem.Forms.MasterEntities
                 UITheme.BindCombo(_cboCategory, dtCategories.Copy(), "CategoryName", "CategoryId");
 
                 var dtCatFilter = dtCategories.Copy();
+                foreach (System.Data.DataColumn col in dtCatFilter.Columns) col.AllowDBNull = true;
                 var allCat = dtCatFilter.NewRow();
                 allCat["CategoryId"] = 0;
                 allCat["CategoryName"] = "Todas las categorías";
@@ -603,6 +604,7 @@ namespace MachineryRentalSystem.Forms.MasterEntities
                 UITheme.BindCombo(_cboBrand, dtBrands.Copy(), "BrandName", "BrandId");
 
                 var dtBrandFilter = dtBrands.Copy();
+                foreach (System.Data.DataColumn col in dtBrandFilter.Columns) col.AllowDBNull = true;
                 var allBrand = dtBrandFilter.NewRow();
                 allBrand["BrandId"] = 0;
                 allBrand["BrandName"] = "Todas las marcas";

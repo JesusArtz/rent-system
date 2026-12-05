@@ -403,6 +403,7 @@ namespace MachineryRentalSystem.Forms.Operations
 
                 // Proveedor opcional: agregar opción de Taller Interno
                 var dtSuppliers = _supplierRepo.GetSuppliers(onlyActive: true);
+                foreach (System.Data.DataColumn col in dtSuppliers.Columns) col.AllowDBNull = true;
                 var internalRow = dtSuppliers.NewRow();
                 internalRow["SupplierId"] = 0;
                 internalRow["CompanyName"] = "Taller interno (sin proveedor externo)";

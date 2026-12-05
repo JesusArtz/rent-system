@@ -34,7 +34,7 @@ namespace MachineryRentalSystem.Forms.Auth
 
         private void InitializeComponent()
         {
-            Text = "Maquinaria — Iniciar Sesión";
+            Text = "Machinery Rental — Iniciar Sesión";
             Size = new Size(510, 560);
             MinimumSize = new Size(490, 540);
             StartPosition = FormStartPosition.CenterScreen;
@@ -61,7 +61,7 @@ namespace MachineryRentalSystem.Forms.Auth
 
             var lblAppTitle = new Label
             {
-                Text = "Maquinaria — Control Operativo",
+                Text = "Machinery Rental — Control Operativo",
                 ForeColor = Color.White,
                 Font = new Font("Segoe UI", 11.5f, FontStyle.Bold),
                 Dock = DockStyle.Top,

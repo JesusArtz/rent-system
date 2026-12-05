@@ -186,6 +186,7 @@ namespace MachineryRentalSystem.Forms.QueriesAndReports
             try
             {
                 var table = _catalogRepo.GetBranches(true);
+                foreach (System.Data.DataColumn col in table.Columns) col.AllowDBNull = true;
                 var rowAll = table.NewRow();
                 rowAll["BranchId"] = 0;
                 rowAll["BranchName"] = "Todas las sucursales";

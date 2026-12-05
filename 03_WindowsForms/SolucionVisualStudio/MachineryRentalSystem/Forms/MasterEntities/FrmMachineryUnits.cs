@@ -415,6 +415,7 @@ namespace MachineryRentalSystem.Forms.MasterEntities
                 UITheme.BindCombo(_cboCurrentBranch, dtBranches.Copy(), "BranchName", "BranchId");
 
                 var dtBranchFilter = dtBranches.Copy();
+                foreach (System.Data.DataColumn col in dtBranchFilter.Columns) col.AllowDBNull = true;
                 var allBranch = dtBranchFilter.NewRow();
                 allBranch["BranchId"] = 0;
                 allBranch["BranchName"] = "Todas las sucursales";
@@ -424,6 +425,7 @@ namespace MachineryRentalSystem.Forms.MasterEntities
 
                 var dtCategories = _catalogRepo.GetCategories(onlyActive: true);
                 var dtCatFilter = dtCategories.Copy();
+                foreach (System.Data.DataColumn col in dtCatFilter.Columns) col.AllowDBNull = true;
                 var allCat = dtCatFilter.NewRow();
                 allCat["CategoryId"] = 0;
                 allCat["CategoryName"] = "Todas las categorías";
@@ -435,6 +437,7 @@ namespace MachineryRentalSystem.Forms.MasterEntities
                 UITheme.BindCombo(_cboUnitStatus, dtStatuses.Copy(), "StatusName", "UnitStatusId");
 
                 var dtStatusFilter = dtStatuses.Copy();
+                foreach (System.Data.DataColumn col in dtStatusFilter.Columns) col.AllowDBNull = true;
                 var allStat = dtStatusFilter.NewRow();
                 allStat["UnitStatusId"] = 0;
                 allStat["StatusName"] = "Todos los estados";
