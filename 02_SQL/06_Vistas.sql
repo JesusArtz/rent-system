@@ -441,7 +441,7 @@ SELECT
     ih.TotalExtraChargeAmount,
     ih.DepositRefundedAmount,
     id.SendToMaintenance,
-    ih.RequiresMaintenance,
+    CAST(CASE WHEN ih.InspectionResultStatus = 'RequiresMaintenance' OR id.SendToMaintenance = 1 THEN 1 ELSE 0 END AS BIT) AS RequiresMaintenance,
     ih.InspectorComments
 FROM dbo.ReturnInspectionHeaders ih
 INNER JOIN dbo.RentalContractHeaders ch ON ih.ContractId = ch.ContractId
