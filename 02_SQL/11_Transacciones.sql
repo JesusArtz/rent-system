@@ -631,6 +631,27 @@ GO
 -- ============================================================================
 PRINT N'----------------------------------------------------------------------------';
 PRINT N'Restaurando estado de unidades demo a AVAILABLE para suite de pruebas...';
+DELETE md
+FROM dbo.MaintenanceOrderDetails md
+INNER JOIN dbo.MaintenanceOrderHeaders mh ON md.MaintenanceOrderId = mh.MaintenanceOrderId
+WHERE mh.OrderFolio LIKE 'ORD-TX-%';
+
+DELETE FROM dbo.MaintenanceOrderHeaders WHERE OrderFolio LIKE 'ORD-TX-%';
+
+DELETE id
+FROM dbo.ReturnInspectionDetails id
+INNER JOIN dbo.ReturnInspectionHeaders ih ON id.InspectionId = ih.InspectionId
+WHERE ih.InspectionFolio LIKE 'INS-TX-%';
+
+DELETE FROM dbo.ReturnInspectionHeaders WHERE InspectionFolio LIKE 'INS-TX-%';
+
+DELETE cd
+FROM dbo.RentalContractDetails cd
+INNER JOIN dbo.RentalContractHeaders ch ON cd.ContractId = ch.ContractId
+WHERE ch.ContractFolio LIKE 'CTR-TX-%';
+
+DELETE FROM dbo.RentalContractHeaders WHERE ContractFolio LIKE 'CTR-TX-%';
+
 UPDATE dbo.MachineryUnits 
 SET UnitStatusId = 1, IsActive = 1 
 WHERE UnitId IN (11, 12, 13, 14);

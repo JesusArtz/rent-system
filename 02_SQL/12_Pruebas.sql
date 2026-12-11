@@ -34,7 +34,7 @@ CREATE TABLE #TestResults (
     Category        NVARCHAR(50)    NOT NULL,
     Description     NVARCHAR(200)   NOT NULL,
     ExpectedOutcome NVARCHAR(150)   NOT NULL,
-    ActualOutcome   NVARCHAR(150)   NOT NULL,
+    ActualOutcome   NVARCHAR(400)   NOT NULL,
     TestStatus      VARCHAR(15)     NOT NULL
 );
 GO
@@ -42,12 +42,21 @@ GO
 -- ============================================================================
 -- LIMPIEZA PREVENTIVA DE REGISTROS DE PRUEBA PREVIOS
 -- ============================================================================
+DELETE md
+FROM dbo.MaintenanceOrderDetails md
+INNER JOIN dbo.MaintenanceOrderHeaders mh ON md.MaintenanceOrderId = mh.MaintenanceOrderId
+WHERE mh.OriginInspectionId IN (SELECT InspectionId FROM dbo.ReturnInspectionHeaders WHERE InspectionFolio LIKE 'INS-CP%')
+   OR mh.TechnicalDiagnosis LIKE '%[[]CP-06]%';
+
+DELETE FROM dbo.MaintenanceOrderHeaders
+WHERE OriginInspectionId IN (SELECT InspectionId FROM dbo.ReturnInspectionHeaders WHERE InspectionFolio LIKE 'INS-CP%')
+   OR TechnicalDiagnosis LIKE '%[[]CP-06]%';
+
 DELETE id FROM dbo.ReturnInspectionDetails id INNER JOIN dbo.ReturnInspectionHeaders ih ON id.InspectionId = ih.InspectionId WHERE ih.InspectionFolio LIKE 'INS-CP%';
 DELETE FROM dbo.ReturnInspectionHeaders WHERE InspectionFolio LIKE 'INS-CP%';
-DELETE FROM dbo.MaintenanceOrderHeaders WHERE TechnicalDiagnosis LIKE '%[CP-06]%';
 DELETE cd FROM dbo.RentalContractDetails cd INNER JOIN dbo.RentalContractHeaders ch ON cd.ContractId = ch.ContractId WHERE ch.ContractFolio LIKE 'CTR-CP%';
 DELETE FROM dbo.RentalContractHeaders WHERE ContractFolio LIKE 'CTR-CP%';
-DELETE FROM dbo.Customers WHERE CustomerCode = 'CLI-CP02-TEST';
+DELETE FROM dbo.Customers WHERE CustomerCode IN ('CLI-CP02-TEST', 'CLI-CP10-FAIL');
 DELETE FROM dbo.MachineryModels WHERE ModelCode = 'MOD-CP01-EXC';
 UPDATE dbo.MachineryUnits SET UnitStatusId = 1, IsActive = 1 WHERE UnitId IN (11, 12, 13, 14);
 GO
@@ -334,7 +343,7 @@ BEGIN TRY
         @CustomerCode               = 'CLI-CP10-FAIL',
         @CustomerType               = 'Company',
         @LegalName                  = N'Empresa Fantasma Duplicada',
-        @TaxId                      = 'CIC210315AB1', -- TaxId existente de Customer 1
+        @TaxId                      = 'ICA790101AA1', -- TaxId existente de Customer 1 (CTE-001)
         @ContactName                = N'Contacto Falso',
         @Email                      = 'falso_cp10@empresa.com',
         @Phone                      = '5550000000',
@@ -703,9 +712,21 @@ GO
 -- ============================================================================
 -- 6. LIMPIEZA FINAL Y REPORTE EJECUTIVO DE LOS 24 CASOS DE PRUEBA
 -- ============================================================================
--- Restaurar unidades y limpiar contratos de prueba temporales
+-- Restaurar unidades y limpiar registros de prueba temporales
+DELETE md
+FROM dbo.MaintenanceOrderDetails md
+INNER JOIN dbo.MaintenanceOrderHeaders mh ON md.MaintenanceOrderId = mh.MaintenanceOrderId
+WHERE mh.OriginInspectionId IN (SELECT InspectionId FROM dbo.ReturnInspectionHeaders WHERE InspectionFolio LIKE 'INS-CP%')
+   OR mh.TechnicalDiagnosis LIKE '%[[]CP-06]%';
+DELETE FROM dbo.MaintenanceOrderHeaders
+WHERE OriginInspectionId IN (SELECT InspectionId FROM dbo.ReturnInspectionHeaders WHERE InspectionFolio LIKE 'INS-CP%')
+   OR TechnicalDiagnosis LIKE '%[[]CP-06]%';
+DELETE id FROM dbo.ReturnInspectionDetails id INNER JOIN dbo.ReturnInspectionHeaders ih ON id.InspectionId = ih.InspectionId WHERE ih.InspectionFolio LIKE 'INS-CP%';
+DELETE FROM dbo.ReturnInspectionHeaders WHERE InspectionFolio LIKE 'INS-CP%';
+DELETE cd FROM dbo.RentalContractDetails cd INNER JOIN dbo.RentalContractHeaders ch ON cd.ContractId = ch.ContractId WHERE ch.ContractFolio LIKE 'CTR-CP%';
+DELETE FROM dbo.RentalContractHeaders WHERE ContractFolio LIKE 'CTR-CP%';
 UPDATE dbo.MachineryUnits SET UnitStatusId = 1, IsActive = 1 WHERE UnitId IN (11, 12, 13, 14);
-DELETE FROM dbo.Customers WHERE CustomerCode = 'CLI-CP02-TEST';
+DELETE FROM dbo.Customers WHERE CustomerCode IN ('CLI-CP02-TEST', 'CLI-CP10-FAIL');
 DELETE FROM dbo.MachineryModels WHERE ModelCode = 'MOD-CP01-EXC';
 GO
 

@@ -141,13 +141,7 @@ DENY UPDATE, DELETE ON dbo.AuditLogs TO Role_Admin, Role_Supervisor, Role_Operat
 GO
 
 -- ----------------------------------------------------------------------------
--- 4.2 SEGURIDAD A NIVEL DE COLUMNA: PROTECCIÓN DE CONTRASEÑAS Y SALARIOS
--- ----------------------------------------------------------------------------
-DENY SELECT ON dbo.Employees (PasswordHash, MonthlySalary) TO Role_Operator, Role_ReadOnly;
-GO
-
--- ----------------------------------------------------------------------------
--- 4.3 DEMOSTRACIÓN EXPLÍCITA DE REVOKE (Regla Académica)
+-- 4.2 DEMOSTRACIÓN EXPLÍCITA DE REVOKE (Regla Académica)
 -- Otorgar temporalmente INSERT en AuditLogs al operador y luego REVOCARLO
 -- ----------------------------------------------------------------------------
 GRANT INSERT ON dbo.AuditLogs TO Role_Operator;
@@ -380,6 +374,14 @@ GRANT EXECUTE ON dbo.ufn_CalculateContractTotalSurcharges TO Role_ReadOnly;
 GRANT EXECUTE ON dbo.ufn_CalculateCustomerAvailableCredit TO Role_ReadOnly;
 GRANT EXECUTE ON dbo.ufn_GetCustomerTierClassification TO Role_ReadOnly;
 GRANT SELECT ON dbo.ufn_GetAvailableMachineryByDateRange TO Role_ReadOnly;
+GO
+
+-- ----------------------------------------------------------------------------
+-- 4.8 SEGURIDAD A NIVEL DE COLUMNA: PROTECCIÓN DE CONTRASEÑAS Y SALARIOS
+-- Se aplica después de todos los GRANT sobre dbo.Employees para evitar que
+-- un GRANT SELECT a nivel tabla sobrescriba el DENY a nivel columna.
+-- ----------------------------------------------------------------------------
+DENY SELECT ON dbo.Employees (PasswordHash, MonthlySalary) TO Role_Operator, Role_ReadOnly;
 GO
 
 PRINT N'Matriz de permisos GRANT, DENY y REVOKE aplicada exitosamente.';
