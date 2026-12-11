@@ -1,0 +1,18 @@
+# Build results
+bin/
+obj/
+
+# Visual Studio / IDE
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Local NuGet / tooling state
+.local/
+
+# OS generated files
+.DS_Store
+Thumbs.db
+desktop.ini

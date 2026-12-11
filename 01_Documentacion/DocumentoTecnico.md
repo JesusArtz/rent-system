@@ -12,7 +12,7 @@
 - **Nivel de Compatibilidad SQL**: 150 / 160 (`SET COMPATIBILITY_LEVEL = 150`)
 - **Arquitectura de Software**: Modelo en Capas Desacopladas (`Models`, `Data/Repositories`, `Services`, `Forms`, `Utils/Helpers`)
 - **Duración del Ciclo de Vida**: 8 Semanas Académicas (Ciclo Completo de Análisis, Diseño, Implementación y Pruebas)
-- **Repositorio y Directorio Raíz**: `/Users/ivandejesusmendozaolvera/Documents/taller-db-project`
+- **Repositorio y Directorio Raíz**: `rent-system` (`https://github.com/JesusArtz/rent-system`)
 
 ### 1.2 Matriz Académica de Responsabilidades de los 3 Integrantes
 
@@ -490,7 +490,7 @@ Este guion describe de forma secuencial y determinista las acciones exactas, com
 
 ### PUNTO 1: Creación Limpia e Idempotente de la Base de Datos
 - **Responsable de Exposición**: Integrante 1 (DBA).
-- **Acción Técnica**: Ejecutar en terminal `sqlcmd -S localhost -d master -E -i 02_SQL/01_CrearBase.sql`.
+- **Acción Técnica**: Ejecutar en terminal `sqlcmd -S localhost -d master -E -C -b -f 65001 -i 02_SQL/01_CrearBase.sql`.
 - **Explicación al Profesor**: Demostrar el cierre de conexiones abiertas con `ALTER DATABASE MachineryRentalDB SET SINGLE_USER WITH ROLLBACK IMMEDIATE;`, la recreación desde cero, el modo de recuperación `RECOVERY SIMPLE`, la verificación checksum de páginas y la activación de aislamiento por instantáneas (`READ_COMMITTED_SNAPSHOT ON` y `ALLOW_SNAPSHOT_ISOLATION ON`) para alta concurrencia.
 - **Resultado Esperado**: Mensaje en consola `Base de datos MachineryRentalDB creada y configurada exitosamente.` con código de salida 0.
 
@@ -498,7 +498,7 @@ Este guion describe de forma secuencial y determinista las acciones exactas, com
 
 ### PUNTO 2: Creación de las 26 Tablas en 7 Grupos y 48 Llaves Foráneas
 - **Responsable de Exposición**: Integrante 1 (DBA).
-- **Acción Técnica**: Ejecutar `sqlcmd -S localhost -d MachineryRentalDB -E -i 02_SQL/02_CrearTablas.sql` y `02_SQL/03_Alter_Constraints.sql`.
+- **Acción Técnica**: Ejecutar `sqlcmd -S localhost -d MachineryRentalDB -E -C -b -f 65001 -i 02_SQL/02_CrearTablas.sql` y `sqlcmd -S localhost -d MachineryRentalDB -E -C -b -f 65001 -i 02_SQL/03_Alter_Constraints.sql`.
 - **Explicación al Profesor**: Mostrar en SQL Server Management Studio (SSMS) el árbol de las 26 tablas organizadas en los 7 grupos lógicos. Ejecutar la consulta de verificación de constraints:
   ```sql
   SELECT type_desc, COUNT(*) AS TotalConstraints 
@@ -525,7 +525,7 @@ Este guion describe de forma secuencial y determinista las acciones exactas, com
 
 ### PUNTO 4: Poblado Masivo y Consistencia Métrica de Datos Semilla
 - **Responsable de Exposición**: Integrante 2 (WinForms UX & BI Engineer).
-- **Acción Técnica**: Ejecutar `sqlcmd -S localhost -d MachineryRentalDB -E -i 02_SQL/04_DatosDemo.sql`.
+- **Acción Técnica**: Ejecutar `sqlcmd -S localhost -d MachineryRentalDB -E -C -b -f 65001 -i 02_SQL/04_DatosDemo.sql`.
 - **Explicación al Profesor**: Demostrar que los datos semilla cubren 6 catálogos con 10 registros cada uno (60 en total), 5 sucursales, 25 clientes, 20 modelos, 35 unidades físicas, 42 contratos de renta y más de 110 partidas de detalle con unidades métricas explícitas (`kg`, `m`, `L`, `km`, `h`).
 - **Resultado Esperado**: Ejecución sin violaciones de integridad referencial y reporte de `COUNT(*)` positivo en las 26 tablas.
 
@@ -619,7 +619,7 @@ Este guion describe de forma secuencial y determinista las acciones exactas, com
 
 ### PUNTO 13: Batería Completa de los 24 Casos de Prueba Automatizados
 - **Responsable de Exposición**: Integrante 3 (Transactional SQL & QA Lead).
-- **Acción Técnica**: Ejecutar en terminal `sqlcmd -S localhost -d MachineryRentalDB -E -i 02_SQL/12_Pruebas.sql`.
+- **Acción Técnica**: Ejecutar en terminal `sqlcmd -S localhost -d MachineryRentalDB -E -C -b -f 65001 -i 02_SQL/12_Pruebas.sql`.
 - **Explicación al Profesor**: Proyectar la tabla resumen con los 24 casos evaluados (`CP-01` a `CP-24`) abarcando operaciones correctas, validaciones de dominio, transacciones fallidas, seguridad RBAC y disparadores multi-fila.
 - **Resultado Esperado**: Tabla ejecutiva en consola con `24 de 24 Aprobadas (100% PASSED)`.
 

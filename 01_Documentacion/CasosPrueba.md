@@ -468,7 +468,7 @@ A continuación se presenta el mapeo bidireccional entre las 18 reglas de negoci
 Para reproducir y validar el 100% de los casos de prueba de forma automatizada e independiente, ejecute la siguiente instrucción desde la consola de comandos del sistema operativo utilizando la utilidad oficial de Microsoft `sqlcmd`:
 
 ```bash
-sqlcmd -S localhost -d MachineryRentalDB -E -i 02_SQL/12_Pruebas.sql
+sqlcmd -S localhost -d MachineryRentalDB -E -C -b -f 65001 -i 02_SQL/12_Pruebas.sql
 ```
 
 ### 5.1 Salida Estándar de la Ejecución Exitosa

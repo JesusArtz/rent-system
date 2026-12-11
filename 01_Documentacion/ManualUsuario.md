@@ -18,7 +18,7 @@
 ### 1.1 Requisitos Mínimos de Hardware y Software
 - **Sistema Operativo**: Microsoft Windows 10 (versión 21H2 o superior), Windows 11 o Windows Server 2019/2022 (64-bit).
 - **Entorno de Ejecución**: .NET 10.0 Runtime (Windows Desktop Runtime).
-- **Servidor de Base de Datos**: Microsoft SQL Server 2019 o 2022 (Developer, Standard o Enterprise Edition).
+- **Servidor de Base de Datos**: Microsoft SQL Server 2019, 2022 o 2025 (Developer, Standard o Enterprise Edition).
 - **Memoria RAM**: 4 GB mínimo (8 GB recomendado).
 - **Resolución de Pantalla**: $1366 \times 768$ píxeles mínimo ($1920 \times 1080$ Full HD recomendada para vistas de reportes y tableros).
 - **Espacio en Disco**: 500 MB libres para la aplicación cliente e historial local.
@@ -31,7 +31,7 @@ La cadena de conexión con el motor SQL Server se encuentra centralizada en el a
 <configuration>
   <connectionStrings>
     <add name="MachineryRentalDB" 
-         connectionString="Server=localhost;Database=MachineryRentalDB;Integrated Security=True;TrustServerCertificate=True;MultipleActiveResultSets=True;" 
+         connectionString="Server=localhost;Database=MachineryRentalDB;Integrated Security=True;TrustServerCertificate=True;Application Name=MachineryRentalSystem;" 
          providerName="Microsoft.Data.SqlClient" />
   </connectionStrings>
 </configuration>
@@ -51,7 +51,7 @@ Al iniciar la aplicación, se despliega la ventana de autenticación **Inicio de
 |  Inicio de Sesión — Sistema de Renta de Maquinaria                       |
 +--------------------------------------------------------------------------+
 |                                                                          |
-|   Sucursal de Trabajo:  [ 01 - Sucursal Central Querétaro (Patio QRO) v] |
+|   Sucursal de Trabajo:  [ 01 - Sucursal Matriz Vallejo (CDMX)        v] |
 |                                                                          |
 |   Nombre de Usuario:    [ admin.general                                ] |
 |   Contraseña:           [ ••••••••••••                                 ] |

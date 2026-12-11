@@ -31,7 +31,7 @@ El sistema se compone de dos subsistemas complementarios:
 El repositorio se encuentra organizado estrictamente en las siguientes 4 carpetas:
 
 ```text
-/Users/ivandejesusmendozaolvera/Documents/taller-db-project/
+rent-system/
 ├── README.md                       -> Esta guía general de instalación y uso
 ├── 01_Documentacion/               -> Artefactos técnicos y manuales
 │   ├── DocumentoTecnico.md         -> Documento técnico con las 16 secciones
@@ -52,7 +52,8 @@ El repositorio se encuentra organizado estrictamente en las siguientes 4 carpeta
 │   ├── 09_Functions.sql            -> 4 funciones (escalares e Inline TVF)
 │   ├── 10_Triggers.sql             -> 4 disparadores multi-fila SET-BASED
 │   ├── 11_Transacciones.sql        -> 4 procesos transaccionales (COMMIT/ROLLBACK)
-│   └── 12_Pruebas.sql              -> Suite automatizada de los 24 casos (CP)
+│   ├── 12_Pruebas.sql              -> Suite automatizada de los 24 casos (CP)
+│   └── Demo_Verificacion_Transacciones.sql -> Script opcional para demostración en vivo en SSMS (no forma parte de la secuencia 01–12)
 ├── 03_WindowsForms/                -> Solución de código fuente en C# .NET
 │   └── SolucionVisualStudio/
 │       ├── MachineryRentalSystem.sln
@@ -71,30 +72,34 @@ El repositorio se encuentra organizado estrictamente en las siguientes 4 carpeta
 
 ## 3. GUÍA DE INSTALACIÓN Y EJECUCIÓN DE LA BASE DE DATOS (`02_SQL/`)
 
-Los 12 scripts SQL están diseñados para ejecutarse en estricto orden numérico (del `01` al `12`) de forma idempotente, sin requerir ajustes manuales.
+Los 12 scripts SQL están diseñados para ejecutarse en estricto orden numérico (del `01` al `12`), sin requerir ajustes manuales. Dado que `04_DatosDemo.sql` inserta datos semilla con `IDENTITY_INSERT ON`, si necesitas volver a ejecutar toda la carga desde cero deberás iniciar nuevamente desde `01_CrearBase.sql` (o recrear el esquema con `02_CrearTablas.sql` y `03_Alter_Constraints.sql`).
 
 ### Requisitos
-- Microsoft SQL Server 2019 o 2022 en ejecución (instancia local o remota).
+- Microsoft SQL Server 2019, 2022 o 2025 en ejecución (instancia local o remota). En Windows, verifica que el servicio esté iniciado (por ejemplo, `Start-Service MSSQLSERVER` como administrador; si usas SQL Server Express, utiliza `localhost\SQLEXPRESS` como servidor).
 - Herramienta de línea de comandos `sqlcmd` o SQL Server Management Studio (SSMS).
 
-### Despliegue Automatizado (Terminal / CMD / PowerShell)
+### Despliegue Automatizado (PowerShell / CMD)
 
-```bash
-cd /Users/ivandejesusmendozaolvera/Documents/taller-db-project/02_SQL
+Desde la raíz del repositorio clonado:
 
-sqlcmd -S localhost -d master -E -i 01_CrearBase.sql
-sqlcmd -S localhost -d MachineryRentalDB -E -i 02_CrearTablas.sql
-sqlcmd -S localhost -d MachineryRentalDB -E -i 03_Alter_Constraints.sql
-sqlcmd -S localhost -d MachineryRentalDB -E -i 04_DatosDemo.sql
-sqlcmd -S localhost -d MachineryRentalDB -E -i 05_Consultas.sql
-sqlcmd -S localhost -d MachineryRentalDB -E -i 06_Vistas.sql
-sqlcmd -S localhost -d MachineryRentalDB -E -i 07_Seguridad.sql
-sqlcmd -S localhost -d MachineryRentalDB -E -i 08_StoredProcedures.sql
-sqlcmd -S localhost -d MachineryRentalDB -E -i 09_Functions.sql
-sqlcmd -S localhost -d MachineryRentalDB -E -i 10_Triggers.sql
-sqlcmd -S localhost -d MachineryRentalDB -E -i 11_Transacciones.sql
-sqlcmd -S localhost -d MachineryRentalDB -E -i 12_Pruebas.sql
+```powershell
+cd 02_SQL
+
+sqlcmd -S localhost -d master -E -C -b -f 65001 -i 01_CrearBase.sql
+sqlcmd -S localhost -d MachineryRentalDB -E -C -b -f 65001 -i 02_CrearTablas.sql
+sqlcmd -S localhost -d MachineryRentalDB -E -C -b -f 65001 -i 03_Alter_Constraints.sql
+sqlcmd -S localhost -d MachineryRentalDB -E -C -b -f 65001 -i 04_DatosDemo.sql
+sqlcmd -S localhost -d MachineryRentalDB -E -C -b -f 65001 -i 05_Consultas.sql
+sqlcmd -S localhost -d MachineryRentalDB -E -C -b -f 65001 -i 06_Vistas.sql
+sqlcmd -S localhost -d MachineryRentalDB -E -C -b -f 65001 -i 07_Seguridad.sql
+sqlcmd -S localhost -d MachineryRentalDB -E -C -b -f 65001 -i 08_StoredProcedures.sql
+sqlcmd -S localhost -d MachineryRentalDB -E -C -b -f 65001 -i 09_Functions.sql
+sqlcmd -S localhost -d MachineryRentalDB -E -C -b -f 65001 -i 10_Triggers.sql
+sqlcmd -S localhost -d MachineryRentalDB -E -C -b -f 65001 -i 11_Transacciones.sql
+sqlcmd -S localhost -d MachineryRentalDB -E -C -b -f 65001 -i 12_Pruebas.sql
 ```
+
+> **Nota sobre los parámetros de `sqlcmd`:** `-C` confía en el certificado autofirmado local (requerido en clientes ODBC 18 / SQL Server 2022–2025), `-b` detiene el flujo si ocurre algún error y `-f 65001` fuerza la lectura en UTF-8 para preservar acentos y caracteres en español. El script `Demo_Verificacion_Transacciones.sql` es opcional y está pensado para ejecutarse paso a paso en SSMS durante una demostración en vivo.
 
 ### Verificación de la Suite de Pruebas
 Al finalizar la ejecución de `12_Pruebas.sql`, el motor presentará una tabla resumen con los 24 casos de prueba certificados:
@@ -107,7 +112,7 @@ Al finalizar la ejecución de `12_Pruebas.sql`, el motor presentará una tabla r
 
 ### Requisitos
 - .NET SDK 10.0 instalado (verificar ejecutando `dotnet --version`).
-- Visual Studio 2022 / 2025 o Visual Studio Code con C# Dev Kit.
+- Visual Studio 2026 o Visual Studio Code con C# Dev Kit.
 
 ### Paso 1: Configurar la Cadena de Conexión
 Abra el archivo:
@@ -115,13 +120,13 @@ Abra el archivo:
 
 Verifique que el atributo `connectionString` apunte a su instancia:
 ```xml
-Server=localhost;Database=MachineryRentalDB;Integrated Security=True;TrustServerCertificate=True;
+Server=localhost;Database=MachineryRentalDB;Integrated Security=True;TrustServerCertificate=True;Application Name=MachineryRentalSystem;
 ```
 
 ### Paso 2: Compilación de la Solución
 Desde la línea de comandos, navegue a la carpeta de la solución y compile:
 
-```bash
+```powershell
 cd 03_WindowsForms/SolucionVisualStudio
 dotnet restore
 dotnet build --configuration Release
@@ -132,8 +137,8 @@ dotnet build --configuration Release
 ### Paso 3: Ejecución de la Aplicación
 Para lanzar la aplicación desde la terminal:
 
-```bash
-dotnet run --project MachineryRentalSystem/MachineryRentalSystem.csproj
+```powershell
+dotnet run --configuration Release --project MachineryRentalSystem/MachineryRentalSystem.csproj
 ```
 
 *O bien abra `MachineryRentalSystem.sln` en Visual Studio y presione **F5**.*
@@ -142,7 +147,7 @@ dotnet run --project MachineryRentalSystem/MachineryRentalSystem.csproj
 
 ## 5. CREDENCIALES DE ACCESO DEMO POR ROL
 
-La pantalla de inicio de sesión (`FrmLogin`) cuenta con 4 botones de acceso rápido que permiten autenticarse instantáneamente sin teclear credenciales. Si desea iniciar sesión de forma manual, utilice las siguientes cuentas:
+La pantalla de inicio de sesión (`FrmLogin`) cuenta con 4 botones de acceso rápido que permiten autenticarse instantáneamente sin teclear credenciales. Si SQL Server no está disponible al momento de iniciar sesión, la aplicación cuenta con un modo fallback offline para evaluación visual; asegúrate de tener el servicio de SQL Server encendido al probar operaciones reales contra la base de datos. Si desea iniciar sesión de forma manual, utilice las siguientes cuentas:
 
 | Perfil / Rol | Usuario (DatosDemo / Alias) | Contraseña | Sucursal Base |
 | :--- | :--- | :--- | :--- |
